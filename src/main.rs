@@ -798,9 +798,11 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             if profile.actions.contains_key("currentMap") {
                 // The MIoT action returns the file name, so there is no need to read property 4.8 separately.
                 req["currentMap"] = json!(profile.action("currentMap")?);
-            } else if r.object.is_empty() {
-                return Err("В Xiaomi Home пока нет сохранённой карты.".into());
-            } else {
+            } else if profile.map != "ijai-s20" {
+                // S20 uses slot 0 and has no map object property.
+                if r.object.is_empty() {
+                    return Err("В Xiaomi Home пока нет сохранённой карты.".into());
+                }
                 req["object"] = json!(r.object);
             }
             req["model"] = json!(r.model);
@@ -817,6 +819,10 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             return Err("Карта обновляется.".into());
         }
         let mut result = json!({"png":decoded["png"]});
+        if robot.profile()?.map == "ijai-s20" {
+            // Display labels only. This does not authorize room commands.
+            result["rooms"] = decoded["rooms"].clone();
+        }
         if robot.profile()?.rooms_from_map() {
             let rooms = decoded["rooms"].as_array().ok_or(FAILED)?;
             let floor = decoded["floor"]

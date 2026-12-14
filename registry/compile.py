@@ -241,6 +241,8 @@ def profile(model, spec):
     if modern or code=='b108gl':
         field('object','vacuum-map.map-obj-name')
         if 'object' in read:result['map']='grid'
+    if model=='xiaomi.vacuum.d106gl' and spec['type']=='urn:miot-spec-v2:device:vacuum:0000A006:xiaomi-d106gl:1':
+        result['map']='ijai-s20'
     if code=='c102gl':
         read['object']=[6,8]
         result['map']='dreame'

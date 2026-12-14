@@ -30,6 +30,7 @@ pycryptodomex==3.24.2; sys_platform == "darwin"
 pyrate-limiter==4.6.0
 python-roborock==7.40.1
 vacuum-map-parser-base==0.1.5
+vacuum-map-parser-ijai==0.1.1
 vacuum-map-parser-roborock==0.1.5
 yarl==1.25.1
 cachetools==8.0.5

@@ -165,6 +165,9 @@ def map_object(c, req, action, params):
 
 
 def fetch(c, req):
+    if req.get("map") == "ijai-s20":
+        from s20 import read_map, render as render_s20
+        return output(**render_s20(read_map(c, req)))
     c.restore_session(**req["session"])
     model = req.get("model", MODEL)
     name = current_map_object(c, req) if "currentMap" in req else req["object"]

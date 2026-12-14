@@ -513,7 +513,7 @@ async function poll(manual = false, force = false) {
       await command((manual || force) && isAccount(data.provider) ? 'refresh' : 'poll'),
     )
     if (demo || cycle !== commandCycle || epoch !== version || busy || armed || authBusy) return
-    if (roomsFromMap(profile()) && fresh.cloud && fresh.relocated !== true) {
+    if ((roomsFromMap(profile()) || profile().map === 'ijai-s20') && fresh.cloud && fresh.relocated !== true) {
       fresh.floor = data.floor
       fresh.floorSaved = data.floorSaved
       fresh.rooms = data.rooms
