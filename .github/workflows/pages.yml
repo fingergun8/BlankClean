@@ -5,8 +5,9 @@ on:
     paths:
       - 'docs/site/**'
       - '.github/workflows/pages.yml'
-  release:
-    types: [published, released]
+  # Pages permits deployments from main only. Refresh even between site edits.
+  schedule:
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,18 +25,30 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Build both languages from the latest public release
+      - name: Read public statistics and current stable release
+        id: snapshot
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
-          tag=$(jq -r '.tag_name' "$RUNNER_TEMP/release.json")
+          python3 docs/site/snapshot.py "$RUNNER_TEMP"
+          tag=$(jq -er .tag_name "$RUNNER_TEMP/release.json")
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          for file in src/models.json bridge/dreame_models.json bridge/mova_models.json bridge/trouver_models.json; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$tag" -H "Accept: application/vnd.github.raw+json" > "$file"
-          done
-          python3 docs/site/build.py "$RUNNER_TEMP/release.json" _site
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.snapshot.outputs.tag }}
+          path: stable
+          persist-credentials: false
+          sparse-checkout: |
+            ui
+            licenses
+            bridge
+            src
+      - name: Build both languages and the isolated demo
+        env:
+          BC_STABLE: stable
+        run: python3 docs/site/build.py "$RUNNER_TEMP/release.json" _site
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlankClean — [[Robot vacuum control for Mac, Windows and Linux|Управление роботом-пылесосом с компьютера]]</title>
-  <meta name="description" content="[[Find your robot among 1,004 profiles and control it from macOS, Windows or Linux. Includes Xiaomi, Dreame, Roborock, MOVA, TROUVER, ECOVACS, Eufy and Tuya.|Найдите робота среди 1 004 профилей и управляйте им с macOS, Windows или Linux. Xiaomi, Dreame, Roborock, MOVA, TROUVER, ECOVACS, Eufy и Tuya.]]">
+  <meta name="description" content="[[Find your robot among @count@ profiles and control it from macOS, Windows or Linux. Includes Xiaomi, Dreame, Roborock, MOVA, TROUVER, ECOVACS, Eufy and Tuya.|Найдите робота среди @count@ профилей и управляйте им с macOS, Windows или Linux. Xiaomi, Dreame, Roborock, MOVA, TROUVER, ECOVACS, Eufy и Tuya.]]">
   <meta name="theme-color" content="#090e18">
   <meta property="og:title" content="BlankClean — [[Your robot vacuum on desktop|Ваш робот-пылесос на большом экране]]">
   <meta property="og:image" content="https://tbhworld.github.io/BlankClean/hero-dark-@lang@.png">
@@ -16,7 +16,9 @@
   <link rel="icon" href="@root@mark.png">
   <link rel="apple-touch-icon" href="@root@icon.png">
   <link rel="stylesheet" href="@root@style.css">
+  <link rel="stylesheet" href="@root@explore.css">
   <script defer src="@root@site.js"></script>
+  <script defer src="@root@explore.js"></script>
 </head>
 <body>
 <a href="#main" class="skip">[[Skip to content|Перейти к содержанию]]</a>
@@ -25,10 +27,12 @@
 <header class="wrap">
   <a href="#top" class="brand"><img src="@root@mark.png" alt="" width="42" height="42">BlankClean</a>
   <nav id="nav" aria-label="[[Main navigation|Основная навигация]]">
-    <a href="#features">[[Features|Возможности]]</a>
+    <a href="#features">[[Demo|Демо]]</a>
     <a href="#models">[[Compatibility|Совместимость]]</a>
     <a href="#downloads">[[Downloads|Скачать]]</a>
-    <a href="#help">[[FAQ|Вопросы]]</a>
+    <a href="#history">[[Releases|Версии]]</a>
+    <a href="#community">[[Community|Сообщество]]</a>
+    <a href="#guides">[[Help|Помощь]]</a>
   </nav>
   <div class="tools">
     <a class="lang" href="[[./ru/|../]]" hreflang="[[ru|en]]" aria-label="[[Русский|English]]" title="[[Русский|English]]">@icon:globe@ [[RU|EN]]</a>
@@ -39,12 +43,12 @@
 
 <section id="main" class="hero wrap">
  <div class="intro">
-  <a class="release" href="@release@"><b>@version@</b> [[Cloud control & maps|Облако и карты]] @icon:arrow-up-right@</a>
+  <a class="release" href="@release@"><b>@version@</b> [[Latest release|Новая версия]] @icon:arrow-up-right@</a>
   <h1>[[Cleaning|Уборка под]]<br><em>[[under control.|контролем.]]</em></h1>
   <p>[[Connect your vacuum through one of eight services or your home Wi-Fi. Pick rooms, track cleaning and check your robot’s health on compatible models.|Подключите пылесос через один из восьми сервисов или по Wi-Fi. На совместимых моделях выбирайте комнаты, следите за уборкой и состоянием робота.]]</p>
   <div class="actions">
    <a class="cta" id="primary" href="#downloads">@icon:download@<span>[[Download BlankClean|Скачать BlankClean]]</span></a>
-   <a id="secondary" class="textlink" href="#downloads">[[All platforms|Все платформы]] @icon:arrow-down@</a>
+   <button id="secondary" class="textlink" data-demo="map">[[Try the demo|Открыть демо]] @icon:arrow-up-right@</button>
   </div>
   <div class="meta" id="platform">macOS · Windows · Linux</div>
  </div>
@@ -71,40 +75,49 @@
  </div>
 </section>
 </div>
+<section class="stats wrap" aria-label="[[Project statistics|Статистика проекта]]">
+  <a href="#downloads">@icon:download@<strong id="packages">—</strong><span>[[Package downloads|Загрузки приложения]]</span></a>
+  <a href="@repo@/stargazers">@icon:github@<strong id="stars">—</strong><span>[[Stars on GitHub|Звёзды GitHub]]</span></a>
+  <a href="#models">@icon:radar@<strong>@count@</strong><span>[[Robot profiles|Профили роботов]]</span></a>
+  <a href="#guides">@icon:layers@<strong>8</strong><span>[[Services|Сервисы]]</span></a>
+  <a href="#community">@icon:monitor@<strong id="people">—</strong><span>[[Code contributors|Разработчики]]</span></a>
+</section>
+<div class="count-note wrap">[[Downloads include updates and repeat downloads.|Включая обновления и повторные загрузки.]] <time id="updated"></time></div>
 <section class="section tour" id="features">
  <div class="wrap center">
   <h2>[[Inside BlankClean|Внутри BlankClean]]</h2>
   <div class="tabs" role="group" aria-label="[[Application views|Экраны приложения]]">
-   <button data-screen="map" aria-pressed="true" data-desc="[[Choose rooms and see the route your robot took.|Выбирайте комнаты и смотрите, где уже проехал робот.]]">@icon:map@ [[Map|Карта]]</button>
+   <button data-screen="map" aria-pressed="true" data-desc="[[Choose rooms and follow the cleaning route.|Выбирайте комнаты и следите за маршрутом уборки.]]">@icon:map@ [[Map|Карта]]</button>
    <button data-screen="overview" aria-pressed="false" data-desc="[[Adjust suction and water flow before you start.|Настройте мощность и подачу воды перед уборкой.]]">@icon:layout-dashboard@ [[Controls|Обзор]]</button>
    <button data-screen="activity" aria-pressed="false" data-desc="[[Set weekly goals and track cleaning time and area.|Задайте цели на неделю и следите за временем и площадью уборок.]]">@icon:chart-no-axes-combined@ [[Activity|Активность]]</button>
    <button data-screen="health" aria-pressed="false" data-desc="[[See how much life is left in your brushes and filters.|Узнайте, когда пора заменить щётки и фильтры.]]">@icon:heart-pulse@ [[Health|Здоровье]]</button>
   </div>
-  <p id="description" aria-live="polite">[[Choose rooms and see the route your robot took.|Выбирайте комнаты и смотрите, где уже проехал робот.]]</p>
+  <p id="description" aria-live="polite">[[Choose rooms and follow the cleaning route.|Выбирайте комнаты и следите за маршрутом уборки.]]</p>
+  <button class="launch" data-demo="selected">@icon:monitor@ [[Launch interactive demo|Запустить интерактивное демо]]</button>
   <a class="preview" id="preview" href="@root@map@suffix@.png" target="_blank" rel="noopener" title="[[View full size|Открыть в полном размере]]">
    <img id="screen" src="@root@map@suffix@.png" alt="[[BlankClean cleaning map|Карта уборки в BlankClean]]" width="1800" height="1163">
    <span>@icon:expand@</span>
   </a>
-  <small>[[Demo data · Available controls vary by model and firmware.|Демоданные · Доступные функции зависят от модели и прошивки.]]</small>
+  <small>[[Demo data only. No account or real robot required.|Демо работает в браузере без аккаунта и подключения к роботу.]]</small>
  </div>
 </section>
 <section class="section models" id="models">
- <div class="wrap columns">
-  <div>
-   <h2>[[Will it work with <br>my vacuum?|Подойдёт ли <br>мой робот?]]</h2>
-   <p>[[Search 1,004 profiles by name or model ID. Regional versions count separately. For cloud accounts, check compatibility after sign-in.|Найдите робота среди 1 004 профилей по названию или коду модели. Региональные варианты учитываются отдельно. Совместимость с облаком уточняется после входа.]]</p>
-   <a class="inline" href="@repo@/blob/@tag@/docs/roborock.md@guide@">[[Check Roborock compatibility|Как проверить Roborock]] @icon:arrow-up-right@</a>
+ <div class="wrap">
+  <div class="sectionTitle">
+   <h2>[[Will it work with my robot?|Подойдёт ли мой робот?]]</h2>
+   <p>[[Search @count@ profiles by name or model ID. Regional variants count separately. Check the service your robot uses.|Найдите свой пылесос среди @count@ профилей по названию или коду. У региональных версий могут отличаться функции.]]</p>
   </div>
-  <div class="lookup">
+  <div class="finder">
+   <div class="lookup">
     <label class="field">@icon:search@<input type="search" id="search" placeholder="[[Name or model ID|Название или код модели]]" aria-label="[[Find your robot|Найти своего робота]]" maxlength="80" autocomplete="off" spellcheck="false"></label>
-    <div class="examples"><button>Xiaomi S40 Pro</button><button>Dreame D9 Max</button><button>DEERMA X90 Ultra</button><button>TROUVER E20</button><button>MOVA P50</button><button>Roborock Q7</button></div>
-    <div id="results" aria-live="polite">
-      <p>[[Local profiles|Локальные профили]] · Xiaomi Home / miIO</p>
-      <p>Dreamehome · [[Beta|Бета]]</p>
-      <p>MOVAhome · [[Beta|Бета]]</p>
-      <p>TROUVER · [[Beta|Бета]]</p>
-      <p>Roborock, ECOVACS HOME, Eufy Clean, Smart Life / Tuya · [[Beta|Бета]]</p>
+    <div class="filters">
+     <select id="provider" aria-label="[[Filter by service|Фильтр по сервису]]"><option value="">[[All services|Все сервисы]]</option></select>
+     <span id="matches" role="status"></span>
     </div>
+    <div class="examples"><button>Xiaomi S40 Pro</button><button>Dreame D9 Max</button><button>DEERMA X90 Ultra</button><button>TROUVER E20</button><button>MOVA P50</button><button>Roborock Q7</button></div>
+    <div id="results" aria-label="[[Profiles|Профили]]"></div>
+   </div>
+   <div id="profile" tabindex="-1" aria-live="polite"></div>
   </div>
  </div>
 </section>
@@ -135,8 +148,51 @@
   <div class="utilities"><a href="@sums@">@icon:shield-check@ [[Verify downloads|Проверить файлы]] · SHA-256</a><a href="@repo@/releases">[[All releases|Все версии]] @icon:arrow-up-right@</a></div>
  </div>
 </section>
+<section id="history" class="section wrap">
+ <div class="sectionTitle">
+  <h2>[[Release history|История версий]]</h2>
+  <a class="inline" href="@repo@/releases">[[All releases on GitHub|Все релизы на GitHub]] @icon:arrow-up-right@</a>
+ </div>
+ <div class="timeline">
+   <div id="versions" role="group" aria-label="[[Select a release|Выбрать версию]]"></div>
+   <div id="releaseDetail" aria-live="polite">
+    <div><time id="released"></time><h3 id="releaseTitle"></h3><p id="releaseSummary"></p>
+    <a class="inline" id="releaseLink" href="@release@">[[Release notes|Что изменилось]] @icon:arrow-up-right@</a></div>
+    <a id="releasePreview" target="_blank" rel="noopener"><img id="releaseImage" loading="lazy" alt=""></a>
+   </div>
+ </div>
+</section>
+<section class="section community" id="community">
+ <div class="wrap">
+  <div class="sectionTitle">
+   <h2>[[Community|Сообщество]]</h2>
+   <a class="inline" href="@repo@/blob/main/CONTRIBUTING.md">[[How to contribute|Как помочь проекту]] @icon:arrow-up-right@</a>
+  </div>
+  <div class="members">
+   <a href="https://github.com/tbhworld"><img loading="lazy" src="@root@tbhworld.svg" alt=""><b>tbhworld</b><span>[[Creator and maintainer|Автор BlankClean]]</span></a>
+   <a href="@repo@/pull/4"><img loading="lazy" src="@root@Sharkboy-j.svg" alt=""><b>Sharkboy-j</b><span>[[DEERMA X90 Ultra, maps and dock controls|DEERMA X90 Ultra, карты и станция]]</span></a>
+   <a href="@repo@/issues/2"><img loading="lazy" src="@root@BuTema.svg" alt=""><b>BuTema</b><span>[[Dreame L50s Pro Ultra testing and feedback|Тестирование Dreame L50s Pro Ultra]]</span></a>
+  </div>
+  <div class="next">
+   <a href="https://github.com/Sharkboy-j/BlankCleanWeb">@icon:globe@<div><h3>BlankCleanWeb</h3><p>[[Sharkboy-j’s independent browser client for compatible Xiaomi vacuums. Runs on your own server.|Отдельный проект Sharkboy-j для совместимых Xiaomi. Веб-клиент работает на вашем сервере.]]</p></div>@icon:arrow-up-right@</a>
+   <a href="@repo@/issues/new/choose">@icon:heart-pulse@<div><h3>[[Test your robot|Помогите с тестированием]]</h3><p>[[Tell us the model, OS and what worked. Keep tokens, personal details and floor plans private.|Укажите модель, систему и что удалось проверить. Оставьте токены, личные данные и план квартиры при себе.]]</p></div>@icon:arrow-up-right@</a>
+  </div>
+ </div>
+</section>
+<section class="section wrap" id="guides">
+ <div class="sectionTitle">
+  <h2>[[Connect your robot|Как подключить робота]]</h2>
+  <p>[[Choose the app that already lists your robot. Only enter credentials in the installed app.|Выберите приложение, в котором уже есть робот. Вводите данные для входа только в установленном приложении.]]</p>
+ </div>
+ <div id="services" role="group" aria-label="[[Connection guides|Инструкции по подключению]]"></div>
+ <div class="manual">
+   <div id="instructions" aria-live="polite"></div>
+   <div class="guideImage"><a id="guideZoom" target="_blank" rel="noopener"><img id="guidePicture" loading="lazy" alt=""></a>
+   <small>[[BlankClean desktop · Open image|Окно приложения · Открыть снимок]] @icon:expand@</small></div>
+ </div>
+</section>
 <section class="section faq wrap columns" id="help">
- <div><h2>[[Getting started|Как начать]]</h2><a class="inline" href="@repo@/issues">[[Discuss an issue on GitHub|Задать вопрос на GitHub]] @icon:arrow-up-right@</a></div>
+ <div><h2>[[Common questions|Частые вопросы]]</h2><a class="inline" href="@repo@/issues">[[Discuss an issue on GitHub|Задать вопрос на GitHub]] @icon:arrow-up-right@</a></div>
  <div>
   <details open><summary>[[Can I use BlankClean without the cloud?|Можно ли обойтись без облака?]] @icon:plus@</summary>
    <p>[[For a compatible miIO robot, connect over your home Wi-Fi using its IP address and 32-character token. Nearby discovery finds the address. Live maps require a supported account. You can view saved maps offline.|Совместимым роботам miIO достаточно домашней сети, IP-адреса и токена из 32 символов. В окне подключения робот появится автоматически, если сеть разрешает поиск. Для загрузки свежей карты нужен вход в аккаунт. Сохранённые планы доступны без интернета.]]</p></details>
@@ -151,7 +207,7 @@
   <details><summary>[[How do I upgrade from 1.3 or earlier?|Как обновиться с версии 1.3 или более ранней?]] @icon:plus@</summary>
    <p>[[Install the latest version manually once. BlankClean checks GitHub at launch and every 30 minutes while open. In Settings → Updates you can turn on background downloads. Installation requires your approval. Local network only mode disables update checks.|Один раз установите новую версию вручную. BlankClean проверяет GitHub при запуске и каждые 30 минут, пока приложение открыто. В разделе «Настройки → Обновления» можно включить фоновую загрузку. Для установки нужно подтверждение. Режим «Только локальная сеть» отключает проверку обновлений.]]</p></details>
   <details><summary>[[Can I try the app without a robot?|Как попробовать без пылесоса?]] @icon:plus@</summary>
-   <p>[[Download BlankClean and open Demo. Explore the controls, map and activity history without signing in or sending any commands to a real robot.|Скачайте BlankClean и откройте режим «Демо». В нём можно изучить управление, карту и аналитику без входа в аккаунт и отправки команд настоящему пылесосу.]]</p></details>
+   <p><button class="linkDemo" data-demo="overview">[[Open the browser demo|Открыть демо в браузере]]</button>. [[Try the map, controls and analytics. Your demo preferences reset when you close the preview.|Изучите карту, управление и аналитику. После закрытия демо тестовые настройки сбросятся.]]</p></details>
  </div>
 </section>
 </main>
@@ -160,5 +216,21 @@
  <div><a href="@repo@">GitHub</a><a href="@repo@/blob/@tag@/LICENSE">MIT</a><a href="@repo@/security/policy">[[Security|Безопасность]]</a></div>
  <small>[[BlankClean is an independent project with no affiliation to the manufacturers.|BlankClean — независимый проект, не связанный с производителями роботов.]]</small>
 </footer>
+<dialog id="playground" aria-labelledby="demoTitle">
+ <div class="demoBar"><b id="demoTitle">BlankClean · [[Demo|Демо]]</b><span>[[Simulated robot|Виртуальный робот]]</span>
+  <button id="zoomDemo" aria-pressed="false">@icon:expand@ <span>[[Zoom|Масштаб]]</span></button>
+  <button id="closeDemo" aria-label="[[Close demo|Закрыть демо]]">@icon:x@</button>
+ </div>
+ <div id="stageDemo"></div>
+ <div id="quickDemo">
+   <p>[[Turn your phone sideways for a larger view.|Поверните телефон для крупного плана.]]</p>
+   <button data-quick="overview">[[Overview|Обзор]]</button>
+   <button data-quick="map">[[Map|Карта]]</button>
+   <button data-quick="insights">[[Insights|Аналитика]]</button>
+   <button data-quick="tilt">2D / 3D</button>
+   <button data-quick="go">[[Start / Pause|Пуск / Пауза]]</button>
+ </div>
+</dialog>
+<script type="application/json" id="project">@project@</script>
 <script type="application/json" id="catalog">@models@</script>
 </body></html>
