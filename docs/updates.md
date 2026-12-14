@@ -2,19 +2,19 @@
 
 In Settings → Updates, the default is to check for stable releases at launch and every 30 minutes while BlankClean is open. If the device sleeps through a check, the next wake or foreground event catches up. The check uses the public GitHub latest-release API. It sends no vacuum credentials, maps or device IDs. GitHub receives the normal HTTPS request, including the network address. Local network only mode blocks both manual and automatic checks and cancels in-flight transfers.
 
-A blue dot indicates an available release. Open Updates to see its size and changes. Background downloads are optional and off by default. Verified downloads live in memory until the app quits. Installation requires confirmation. Closing Settings or starting a cleaning job during the download cancels the pending restart. Return to Updates to confirm again. Older versions without an updater need one manual upgrade.
+BlankClean announces a new release when the window is available. If you dismiss the prompt, a blue dot remains. Open Updates to see its size and changes. Background downloads are optional and off by default. Verified downloads live in memory until the app quits. Installation requires confirmation. Closing Settings or starting a cleaning job during the download cancels the pending restart. Return to Updates to confirm again. Older versions without an updater need one manual upgrade.
 
 ## Fedora and RPM
 
-An older build such as 1.4.3 can show a second password dialog after the first installation attempt fails. Cancel the prompts. For a manual upgrade, download the matching RPM from [BlankClean Releases](https://github.com/tbhworld/BlankClean/releases), check it against the release checksums, quit BlankClean, then open a terminal in the download folder. For the 1.5.2 x86-64 release, run
+An older build such as 1.4.3 can show a second password dialog after the first installation attempt fails. Cancel the prompts. For a manual upgrade, download the matching RPM from [BlankClean Releases](https://github.com/tbhworld/BlankClean/releases), check it against the release checksums, quit BlankClean, then open a terminal in the download folder. For the 1.6.0 x86-64 release, run
 
 ```sh
-sudo dnf install ./BlankClean-1.5.2-1.x86_64.rpm
+sudo dnf install ./BlankClean-1.6.0-1.x86_64.rpm
 ```
 
-With the new RPM flow, choose **Save RPM** in Updates. BlankClean verifies the Tauri signature, saves the file to Downloads and shows the exact command to use. It never prompts for an administrator password or restarts for an RPM install. DNF may request authentication in the terminal.
+From 1.6.0 onward, choose **Save RPM** in Updates. BlankClean verifies the Tauri signature, saves the file to Downloads and shows the exact command to use. It never prompts for an administrator password or restarts for an RPM install. DNF may request authentication in the terminal.
 
-The Tauri signature and RPM OpenPGP signature serve different verifiers. BlankClean 1.5.2 has no embedded OpenPGP signature. If local policy requires one, keep signature checking enabled. Use the AppImage or wait for an RPM signed with a trusted key.
+The Tauri signature and RPM OpenPGP signature serve different verifiers. BlankClean 1.6.0 has no embedded OpenPGP signature. If local policy requires one, keep signature checking enabled. Use the AppImage or wait for an RPM signed with a trusted key.
 
 ## Stable release checklist
 

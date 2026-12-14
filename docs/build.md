@@ -46,7 +46,7 @@ Installers appear under target/release/bundle. Each platform config includes the
 ```sh
 npm install --no-save --no-package-lock playwright@1.62.1
 npx playwright install chromium
-for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame deerma roborock accounts service xiaomi smart updates
+for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame deerma roborock accounts service xiaomi plan-editor smart updates
 do
   node "tests/$name.cjs" || exit 1
 done
