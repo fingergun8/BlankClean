@@ -47,7 +47,9 @@ window.confirmAction = (title, text) =>
     grid.replaceChildren()
     fields.clear()
     const p = profile()
-    const groups = p.controls?.groups ? [[null, [route]], ...p.controls.groups] : [[null, specs]]
+    const s20 = modelId() === 'xiaomi.vacuum.d106gl'
+    const mopRoute = ['route', phrase('Траектория мытья', 'Mopping path'), ['S', 'Y'], 1]
+    const groups = s20 ? [[null, [mopRoute, ...specs.slice(1)]]] : p.controls?.groups ? [[null, [route]], ...p.controls.groups] : [[null, specs]]
     for (const [title, rows] of groups) {
       if (title && rows.some(([key]) => writable(key))) {
         const heading = document.createElement('h3')
@@ -72,6 +74,7 @@ window.confirmAction = (title, text) =>
           field.type = 'range'
           field.min = 0
           field.max = 100
+          if (s20) field.step = 10
           field.value = data[key] ?? 0
           field.oninput = () => (header.textContent = label + ' · ' + field.value + '%')
           field.oninput()

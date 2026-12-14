@@ -243,6 +243,25 @@ def profile(model, spec):
         if 'object' in read:result['map']='grid'
     if model=='xiaomi.vacuum.d106gl' and spec['type']=='urn:miot-spec-v2:device:vacuum:0000A006:xiaomi-d106gl:1':
         result['map']='ijai-s20'
+        # Service 7 exposes integer switches, not MIoT booleans.
+        for key,name,piid,levels in [
+                ('water','water-state',6,[1,2,3]),
+                ('times','repeat-state',1,[1,2]),
+                ('route','mop-route',7,[1,2]),
+                ('boost','carpet-booster',44,[0,1])]:
+            prop=props.get('sweep.'+name)
+            if not prop:continue
+            si,p=prop
+            raw=[item['value'] for item in p.get('value-list',[])]
+            if (si,p['iid'])!=(7,piid) or raw!=list(range(len(levels))):continue
+            read[key]=[si,piid]
+            enum[key]=dict(enumerate(levels))
+            if 'write' in p['access']:writes[key]=levels
+        volume=props.get('alarm.volume')
+        if volume and volume[0]==4 and volume[1]['iid']==2 and volume[1].get('value-range')==[0,10,1]:
+            read['volume']=[4,2]
+            enum['volume']={i:i*10 for i in range(11)}
+            if 'write' in volume[1]['access']:writes['volume']=[0,100]
     if code=='c102gl':
         read['object']=[6,8]
         result['map']='dreame'

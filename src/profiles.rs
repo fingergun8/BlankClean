@@ -140,6 +140,24 @@ mod tests {
         }
     }
     #[test]
+    fn s20_settings() {
+        let p = find("xiaomi.vacuum.d106gl").unwrap();
+        let mut d = json!({"status":1,"battery":80,"water":1,"times":0,"route":1,"boost":0,"volume":2});
+        p.normalize(&mut d).unwrap();
+        assert_eq!(d["water"], 2);
+        assert_eq!(d["times"], 1);
+        assert_eq!(d["route"], 2);
+        assert_eq!(d["volume"], 20);
+        assert_eq!(p.encode("volume", 20).unwrap(), 2);
+        assert_eq!(p.encode("boost", 1).unwrap(), 1);
+        assert_eq!(p.encode("route", 2).unwrap(), 1);
+        assert_eq!(p.encode("water", 3).unwrap(), 2);
+        assert_eq!(p.encode("times", 2).unwrap(), 1);
+        assert!(p.encode("volume", 25).is_err());
+        assert!(p.encode("water", 0).is_err());
+        assert!(p.encode("times", 3).is_err());
+    }
+    #[test]
     fn distinct_profiles() {
         let x = find("xiaomi.vacuum.c102gl").unwrap();
         let mut d = json!({"status":6,"time":2,"area":3,"fan":0,"battery":78});
