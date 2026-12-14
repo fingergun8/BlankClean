@@ -89,11 +89,12 @@ const normalize = (s) =>
     .replace(/туя/g, 'tuya')
     .replace(/robot vacuum|робот-пылесос/g, '')
     .replace(/[^a-z0-9+а-яё]/g, '')
-const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type, basic]) => ({
+const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type, basic, xiaomi]) => ({
   name,
   id,
   type,
   basic,
+  xiaomi,
   label: normalize(name),
   key: normalize(id),
 }))
@@ -177,7 +178,7 @@ function renderResults() {
   }
   const groups = new Map()
   for (const e of found) {
-    const key = e.type + '/' + e.name + '/' + e.basic
+    const key = e.type + '/' + e.name + '/' + e.basic + '/' + e.xiaomi
     if (!groups.has(key)) groups.set(key, { ...e, ids: [] })
     groups.get(key).ids.push(e.id)
   }
@@ -188,6 +189,15 @@ function renderResults() {
         e.ids.join(' · ') + t(' · Local Wi-Fi controls', ' · Управление по Wi-Fi'),
         t('Maps via Xiaomi Home', 'Карты через Xiaomi Home'),
         one('#deerma').href,
+      )
+      continue
+    }
+    if (e.xiaomi) {
+      row(
+        e.name,
+        e.ids.join(' · ') + t(' · Local Wi-Fi', ' · По Wi-Fi'),
+        t('Xiaomi Home cloud', 'Облако Xiaomi Home') + ' · ' + beta,
+        one('#xiaomi').href,
       )
       continue
     }

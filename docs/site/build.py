@@ -45,7 +45,12 @@ models = []
 for provider, source in [("local", "src/models.json"), ("dreame", "bridge/dreame_models.json"),
                          ("mova", "bridge/mova_models.json"), ("trouver", "bridge/trouver_models.json")]:
     for model, info in json.loads((repo / source).read_text()).items():
-        models.append([info["name"], model, provider, info.get("layout") == "basic"])
+        # Mirror the profile check in src/xiaomi.rs. The account and device ID
+        # are checked separately by the desktop app after QR sign-in.
+        xiaomi = (provider == "local" and info.get("kind") == "miot"
+                  and info.get("layout", "standard") == "standard"
+                  and {"status", "battery"}.issubset(info.get("read", {})))
+        models.append([info["name"], model, provider, info.get("layout") == "basic", xiaomi])
 models.sort(key=lambda entry: (entry[0].lower(), entry[1]))
 for lang in ["en", "ru"]:
     ru = lang == "ru"
