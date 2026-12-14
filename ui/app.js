@@ -378,7 +378,7 @@ $$('[data-scope]').forEach(
 const panel = $('#modal')
 async function tabTo(name) {
   if (name === 'map' && !profile().map) return toast(tr('Для этой модели пока нет декодера карты.'))
-  if (name === 'engineering' && isAccount(profile().kind)) return
+  if (name === 'engineering' && (isAccount(profile().kind) || data.viaXiaomi)) return
   if (name === 'remote' && !supports('drive')) return
   if (current === 'remote' && name !== 'remote' && (armed || busy)) {
     window.pilot?.release()
@@ -504,6 +504,7 @@ async function poll(manual = false, force = false) {
     cycle = commandCycle,
     started = performance.now()
   polling = true
+  if (data.viaXiaomi) lastCloudPoll = Date.now()
   lanUI.paint()
   try {
     const fresh = normalizeRooms(
@@ -522,7 +523,9 @@ async function poll(manual = false, force = false) {
     }
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
     const wasRunning = running()
+    const previousCloud = data.viaXiaomi
     data = registerRobot(fresh)
+    xiaomiUI.sync(previousCloud)
     if (!wasRunning && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
     window.brain?.sample(fresh)
     ease.record(true, performance.now() - started, manual, fresh.relocated)
@@ -539,7 +542,7 @@ async function poll(manual = false, force = false) {
               'Dreamehome',
               vendorName(fresh.provider),
             )
-          : tr('Связь восстановлена по Wi-Fi.')
+          : data.viaXiaomi ? phrase('Связь с Xiaomi Home восстановлена.', 'Xiaomi Home reconnected.') : tr('Связь восстановлена по Wi-Fi.')
       if (panel.open) response(message)
       else toast(message)
       if (fresh.cloud) refreshMap()
@@ -566,7 +569,7 @@ async function poll(manual = false, force = false) {
     ease.record(false, 0, manual, false, err)
     if (manual) response(err)
     else if (online)
-      toast(isAccount(data.provider) ? localizedError(err) : tr('Нет ответа. Восстанавливаю связь по Wi-Fi…'))
+      toast(isAccount(data.provider) || data.viaXiaomi || data.xiaomiMode === 'auto' ? localizedError(err) : tr('Нет ответа. Восстанавливаю связь по Wi-Fi…'))
     if (online) engineering.connection(false)
     online = false
     lanUI.retry()
@@ -575,8 +578,12 @@ async function poll(manual = false, force = false) {
     update()
   }
 }
+let lastCloudPoll = 0
 setInterval(() => {
-  if (online && !engineering.reading && !awaiting && !isHomeCloud(data.provider)) poll()
+  if (online && !engineering.reading && !awaiting && !isHomeCloud(data.provider)) {
+    if (data.viaXiaomi && Date.now() - lastCloudPoll < (running() ? 15000 : 40000)) return
+    poll()
+  }
   else if (!demo && !online) lanUI.ensureRetry()
 }, 8500)
 // Drain MQTT changes promptly. The bridge coalesces HTTPS reads independently.
@@ -870,6 +877,7 @@ async function refreshMap(manual = false) {
     if (version === epoch) {
       mapBusy = false
       if (roomsFromMap(profile())) update()
+      else window.updateUI?.stateChanged()
       atlas.zoneState()
       mapMessage(msg)
       window.worldUI?.checkRoom()
@@ -896,6 +904,7 @@ function cancelQR() {
   $('#qrPic').hidden = true
   $('#qrPic').replaceChildren()
   $('#devices').replaceChildren()
+  $('#qrRoute').hidden = true
   $('#getQR').disabled = false
   $('#getQR').textContent = tr('Получить QR-код')
   invoke('cancel').catch(() => {})
@@ -987,12 +996,8 @@ async function readQR(epoch) {
     }
     if (info?.devices) {
       $('#qrPic').hidden = true
-      response(
-        phrase(
-          'Выберите робота. BlankClean проверит адрес в домашней сети.',
-          'Select a robot. BlankClean will check its local address.',
-        ),
-      )
+      xiaomiUI.choices(info.devices)
+      response(phrase('Выберите робота из списка.', 'Choose a robot from the list.'))
       info.devices.forEach((d, i) => {
         const label = document.createElement('label'),
           ip = document.createElement('input'),
@@ -1000,6 +1005,8 @@ async function readQR(epoch) {
         label.textContent = (d.name || tr('Робот')) + (d.model ? ' · ' + d.model : '')
         label.prepend(ease.thumb(d.model))
         ip.value = lanUI.address(d.unit) || d.ip || ''
+        if (d.cloudControl) ip.dataset.cloud = '1'
+        else if (d.supported !== false) label.append(phrase(' · Только Wi-Fi', ' · Wi-Fi only'))
         ip.autocomplete = 'off'
         ip.placeholder = tr('IP-адрес')
         b.textContent = d.supported === false ? tr('Нет профиля для этой модели') : tr('Подключить')
@@ -1009,7 +1016,7 @@ async function readQR(epoch) {
           ip.hidden = true
         }
         b.className = 'primary'
-        b.onclick = () => pair('qr', i, ip.value)
+        b.onclick = () => pair('qr', i, ip.value, false, null, d.cloudControl ? xiaomiUI.qrMode : 'local')
         label.append(ip)
         $('#devices').append(label, b)
       })
@@ -1086,7 +1093,7 @@ function restore() {
   if (privacyUI.blocked && cloudSlot(fleet.preferred()?.slot)) return
   pair('saved', 0, '', true, fleet.preferred()?.slot)
 }
-async function pair(method, index = 0, ip = '', automatic = false, slot = null) {
+async function pair(method, index = 0, ip = '', automatic = false, slot = null, mode = null) {
   if (authBusy) return
   clearTimeout(restoreTimer)
   pausePanel(true)
@@ -1098,12 +1105,22 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
   try {
     const result = await invoke('pair', {
       method,
+      ...(mode ? {mode} : {}),
       index,
       ip: ip.trim(),
       token: method === 'local' ? $('#token').value.trim() : '',
       save: $('#save').checked,
       slot,
     })
+    if (method === 'saved' && result.offerXiaomi) {
+      const bot = fleet.bots.get(result.unit)
+      if (!bot || bot.slot !== (slot || 'legacy') || privacyUI.blocked) throw result.error
+      bot.offerXiaomi = true
+      throw phrase(
+        'Wi-Fi недоступен. Откройте «Мои роботы» для входа через Xiaomi Home.',
+        'Wi-Fi is unavailable. Open My robots to connect through Xiaomi Home.',
+      )
+    }
     registerRobot(result)
     await lanUI.restoreMap(result, method)
     lanUI.resetRetry()
@@ -1125,7 +1142,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     if (method !== 'switch') setAuto(savedLogin && (!accountTab(method) || $('#save').checked))
     window.brain?.sample(result)
     online = true
-    const keepEngine = current === 'engineering' && !isAccount(profile().kind)
+    const keepEngine = current === 'engineering' && !isAccount(profile().kind) && !data.viaXiaomi
     current = keepEngine ? 'engineering' : current === 'map' && profile().map ? 'map' : 'overview'
     engineering.reset()
     armed = false

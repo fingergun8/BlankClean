@@ -266,6 +266,9 @@ def main():
     connector=_XiaomiCloudConnector()
     metered(connector._session)
     try:
+        if req.get("op") == "xiaomi_control":
+            from xiaomi_control import control
+            return output(**control(connector, req))
         if req.get("op") == "deerma_events":
             from deerma.events import serve
             return serve(req, output)
@@ -284,8 +287,12 @@ def main():
     except XiaomiCloudAuthError:
         output(error="Сеанс истёк. Подключитесь по QR-коду заново.")
     except requests.RequestException:
+        if req.get("op") == "xiaomi_control" and "read" not in req.get("request", {}):
+            return output(error="Xiaomi Home не подтвердил команду. Проверьте состояние робота.")
         output(error="Нет связи с Xiaomi. Проверьте интернет и повторите попытку.")
     except Exception:
+        if req.get("op") == "xiaomi_control":
+            return output(error="Некорректный ответ Xiaomi Home. Проверьте состояние робота.")
         if req.get("op") == "deerma_cloud":
             return output(error="Не удалось прочитать данные X90 Ultra в Xiaomi Home.")
         output(error="Не удалось прочитать карту Xiaomi." if req.get("op")=="map" else "Ошибка входа в Xiaomi Home. Проверьте регион или используйте локальный доступ.")

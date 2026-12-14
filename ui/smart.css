@@ -433,3 +433,12 @@
     display: none;
   }
 }
+#devices label:has(input[hidden]) {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+}
+#devices label:has(input[hidden]) .devicePic {
+  top: 50%;
+  transform: translateY(-50%);
+}

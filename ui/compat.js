@@ -66,7 +66,7 @@ window.compatUI = (() => {
       : online
         ? isAccount(p.kind)
           ? vendorName(p.kind)
-          : 'Wi-Fi'
+          : data.viaXiaomi ? 'Xiaomi Home' : 'Wi-Fi'
         : tr('Нет связи')
     for (const b of $$('[data-cap]')) {
       const on = page === b.dataset.cap
@@ -78,7 +78,7 @@ window.compatUI = (() => {
     const no = t('Нет в профиле', 'Not in profile'),
       profileOnly = t('По профилю', 'In profile'),
       missing = t('Нет данных', 'No reading'),
-      local = t('По Wi-Fi', 'Local Wi-Fi')
+      local = data.viaXiaomi ? 'Xiaomi Home' : t('По Wi-Fi', 'Local Wi-Fi')
     const group = (title, keys) => {
       const values = Object.entries(keys)
         .filter(([k]) => supports(k))

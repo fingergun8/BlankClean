@@ -168,7 +168,7 @@ const profile = () => {
     ? { ...entry, kind: data.provider, map: entry.map ? data.provider : null }
     : entry
 }
-const supports = (key) => !!profile()?.actions[key]
+const supports = (key) => !(data.viaXiaomi && ['enter', 'drive', 'exit'].includes(key)) && !!profile()?.actions[key]
 const roomsFromMap = (p) => p?.layout === 'deerma' && !!p.actions.rooms
 const wasRead = (key) => (Array.isArray(data.reported) ? data.reported.includes(key) : data[key] != null)
 const writable = (key, v) =>
@@ -186,7 +186,7 @@ const dockNames = {
   stopDry: tr('Остановить сушку'),
 }
 const dockCommands = (p) => p.controls?.dock ? { ...dockNames, ...p.controls.dock.commands } : dockNames
-const hasService = (p) => demo === false && p.controls?.service && Object.keys(p.controls.tools).some(supports)
+const hasModelService = (p) => demo === false && p.controls?.service && Object.keys(p.controls.tools).some(supports)
 const hasJobs = (p) => ['zone', 'skip', 'spot', ...Object.keys(p.controls?.jobs ?? {})].some(supports)
 const fleet = (() => {
   const byId = (id) => document.getElementById(id)
@@ -347,7 +347,22 @@ const fleet = (() => {
         byId('fleetMsg').textContent = tr('Подключаю ') + p.name + '…'
         await pair(bot.live ? 'switch' : 'saved', 0, '', false, bot.live ? bot.unit : bot.slot)
       }
-      list.append(b)
+      if (bot.offerXiaomi && bot.slot && !bot.live && !window.privacyUI?.blocked) {
+        const card = document.createElement('div')
+        card.className = 'savedXiaomi'
+        const connect = document.createElement('button')
+        connect.disabled = authBusy
+        connect.innerHTML = icon('cloud')
+        connect.append(phrase('Войти через Xiaomi Home', 'Connect via Xiaomi Home'))
+        connect.onclick = async () => {
+          if (authBusy || window.privacyUI?.blocked) return
+          connect.disabled = true
+          byId('fleetMsg').textContent = tr('Подключаю ') + p.name + '…'
+          await pair('saved', 0, '', false, bot.slot, 'cloud')
+        }
+        card.append(b, connect)
+        list.append(card)
+      } else list.append(b)
     }
   }
   function owned() {
@@ -520,7 +535,7 @@ const fleet = (() => {
     }
     const hasMap = !!p.map
     for (const el of [byId('quickMap'), $('[data-page=map]'), byId('target')]) el.hidden = !hasMap
-    $('[data-page=engineering]').hidden = isAccount(p.kind)
+    $('[data-page=engineering]').hidden = isAccount(p.kind) || !!data.viaXiaomi
     $('[data-page=remote]').hidden = !supports('drive')
     byId('scope').hidden = !supports('rooms') || (!data.rooms?.length && !some)
     byId('zone').hidden = !supports('zone')
@@ -559,9 +574,7 @@ const fleet = (() => {
     byId('profileInfo').hidden = visible > 1
     $('#profileInfo p').textContent = describe(p).join(' · ')
     byId('quickScenes').hidden = !p.controls?.quickScenes
-    p.controls?.refreshService?.()
-    byId('advanced').hidden =
-      !Object.keys(p.writes).some((k) => writable(k)) && !hasJobs(p) && !hasService(p)
+    serviceUI.refresh()
     if (byId('stationPanel').open) station()
   }
   function station() {

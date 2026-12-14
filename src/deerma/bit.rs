@@ -36,10 +36,14 @@ fn test_id(args: &Value) -> Result<u8> {
 impl Robot {
     pub(super) fn require_bit_off(&self) -> Result<RwLockReadGuard<'static, ()>> {
         let guard = COMMANDS.read().map_err(|_| ACTIVE)?;
-        if SESSIONS.lock().map_err(|_| ACTIVE)?.contains_key(&self.did) {
+        if self.bit_active() {
             return Err(ACTIVE.into());
         }
         Ok(guard)
+    }
+
+    pub(crate) fn bit_active(&self) -> bool {
+        SESSIONS.lock().map_or(true, |s| s.contains_key(&self.did))
     }
 
     pub(super) fn bit_state(&self) -> Value {

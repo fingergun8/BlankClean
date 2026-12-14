@@ -89,7 +89,6 @@ window.confirmAction = (title, text) =>
         grid.append(row)
       }
     }
-    $('[data-pane=robotService]').hidden = !hasService(p)
     const jobs = $('#extraJobs')
     jobs.replaceChildren()
     for (const [key, title] of Object.entries(p.controls?.jobs ?? {})) {
@@ -195,8 +194,9 @@ window.confirmAction = (title, text) =>
       b.classList.toggle('selected', b.dataset.pane === name)
       $('#' + b.dataset.pane).hidden = b.dataset.pane !== name
     })
-    if (name === 'robotService') profile().controls?.service?.()
-    else $('#robotService').replaceChildren()
+    if (name !== 'robotService') $('#robotService').replaceChildren()
+    else if (hasModelService(profile())) profile().controls.service()
+    else serviceUI.open()
   }
   for (const b of $$('[data-pane]')) b.onclick = () => pane(b.dataset.pane)
   const quick = $('#quickScenes')

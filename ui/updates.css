@@ -111,6 +111,29 @@
   overflow: auto;
   user-select: text;
 }
+#rpmGuide {
+  margin-bottom: 12px;
+}
+#macPanel #rpmGuide p, #macPanel #rpmGuide small {
+  margin: 8px 0;
+  white-space: normal;
+  line-height: 1.45;
+  font-size: 13px;
+}
+#macPanel #rpmGuide small {
+  display: block;
+  margin-top: 10px;
+}
+#rpmGuide code:not([hidden]) {
+  display: block;
+  background: var(--block);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
 #downloadProgress {
   height: 6px;
   accent-color: var(--blue);

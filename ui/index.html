@@ -28,6 +28,8 @@
     <link rel="stylesheet" href="deerma/layers.css" />
     <script defer src="deerma/layers.js"></script>
     <script defer src="deerma/bit.js"></script>
+    <link rel="stylesheet" href="service.css" />
+    <script defer src="service.js"></script>
     <link rel="stylesheet" href="deerma/service.css" />
     <script defer src="deerma/service.js"></script>
     <script defer src="deerma/setup.js"></script>
@@ -47,9 +49,12 @@
     <script defer src="brain.js"></script>
     <script defer src="controls.js"></script>
     <script defer src="privacy.js"></script>
+    <script defer src="xiaomi.js"></script>
+    <script defer src="plan-editor.js"></script>
     <script defer src="coverage.js"></script>
     <script defer src="desktop.js"></script>
     <link rel="stylesheet" href="edition.css" />
+    <link rel="stylesheet" href="plan-editor.css" />
     <script defer src="compat.js"></script>
     <script defer src="health.js"></script>
     <script defer src="activity.js"></script>
@@ -609,7 +614,7 @@
       <div class="seg" id="advancedTabs">
         <button data-pane="tune" class="selected">Пылесос</button><button data-pane="jobs">Задания</button
         ><button data-pane="scenes">Сценарии</button>
-        <button data-pane="robotService" hidden>Сервис</button>
+        <button data-pane="robotService">Сервис</button>
       </div>
       <section id="tune">
         <div class="tuneGrid" id="settingsList"></div>
@@ -663,6 +668,15 @@
               <option value="0">Все записи</option>
             </select>
           </div>
+          <div id="labTools" hidden>
+            <button id="planUndo"><i>rotate-ccw</i></button>
+            <button id="planRedo"><i>rotate-cw</i></button>
+            <span id="planCount"></span>
+            <button id="planMinus"><i>minus</i></button>
+            <button id="planZoom"></button>
+            <button id="planPlus"><i>plus</i></button>
+            <button id="planFit"><i>scan</i></button>
+          </div>
           <div id="labCanvasBox">
             <canvas id="labCanvas" width="1300" height="920" aria-label="План квартиры"></canvas>
           </div>
@@ -685,12 +699,22 @@
           <div id="labEditor" hidden>
             <h3>Мебель</h3>
             <div id="labItems"></div>
-            <h3>Привязать комнату</h3>
-            <select id="labRoom" aria-label="Комната"></select>
-            <button id="addPin">Поставить метку</button>
-            <div id="editActions">
-              <button id="turnItem"><i>rotate-cw</i>Повернуть</button
-              ><button id="delItem"><i>trash-2</i>Удалить</button>
+            <div id="planSelection" hidden>
+              <strong id="planObject"></strong>
+              <div id="planSize">
+                <label><span></span><input id="planWidth" type="number" step="1" min="10" max="600" /></label>
+                <label><span></span><input id="planDepth" type="number" step="1" min="10" max="600" /></label>
+              </div>
+              <div id="editActions">
+                <button id="turnItem"><i>rotate-cw</i>Повернуть</button>
+                <button id="cloneItem"><i>layers-2</i></button>
+                <button id="delItem"><i>trash-2</i>Удалить</button>
+              </div>
+            </div>
+            <div id="planPins">
+              <h3>Привязать комнату</h3>
+              <select id="labRoom" aria-label="Комната"></select>
+              <button id="addPin"><i>map-pin</i>Поставить метку</button>
             </div>
             <button id="clearItems">Очистить метки и мебель</button>
           </div>
@@ -796,7 +820,16 @@
           <div><strong id="nextVersion"></strong><small id="packageSize"></small></div>
           <p id="releaseNotes" dir="auto"></p>
           <progress id="downloadProgress" max="100" value="0" hidden></progress>
-          <div id="releaseActions"><button id="updateLater"></button><button class="primary" id="applyUpdate"></button></div>
+          <section id="rpmGuide" hidden>
+            <p></p>
+            <code tabindex="0" hidden></code>
+            <small></small>
+          </section>
+          <div id="releaseActions">
+            <button id="updateLater"></button>
+            <button class="primary" id="applyUpdate"></button>
+            <button class="primary" id="copyRpm" hidden></button>
+          </div>
         </div>
         <label class="switch"><span></span><input id="autoUpdate" type="checkbox" role="switch" /></label>
         <p class="note" id="scheduleHint"></p>
@@ -970,6 +1003,11 @@
             ><span>Автовход при запуске</span><input type="checkbox" id="autoLogin" role="switch"
           /></label>
           <p id="loginInfo"></p>
+          <section id="xiaomiRoute" class="xiaomiRoute" hidden>
+            <header><strong></strong><small>Xiaomi Home · Beta</small></header>
+            <div class="seg" role="group"></div>
+            <p></p>
+          </section>
           <label id="mapSwitch"
             ><span>Карта из Xiaomi Home</span><input type="checkbox" id="mapAccess" role="switch"
           /></label>
@@ -1024,6 +1062,11 @@
             </select></label
           >
           <div id="qrPic" hidden></div>
+          <section id="qrRoute" class="xiaomiRoute" hidden>
+            <header><strong></strong><small>Xiaomi Home · Beta</small></header>
+            <div class="seg" role="group"></div>
+            <p></p>
+          </section>
           <div id="devices"></div>
           <button class="primary" id="getQR">Получить QR-код</button>
           <p class="note">

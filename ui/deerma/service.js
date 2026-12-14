@@ -20,111 +20,6 @@
     baseStationOutlet: t('Раз в полгода проверяйте и очищайте отверстие подачи воды для мойки салфеток и поддона.',
       'Every 6 months, check and clean the water outlet used to wash the pads and tray.'),
   }
-  function browser(root, { element, button }) {
-    const nav = element('nav'), content = element('div')
-    nav.className = 'serviceNav'
-    nav.setAttribute('aria-label', t('Разделы сервиса', 'Service sections'))
-    content.className = 'serviceContent'
-    root.replaceChildren(nav, content)
-    const pages = new Map()
-    let current
-    function open(page, focus = true) {
-      const previous = current
-      if (previous && previous !== page) previous.node.dispatchEvent(new Event('leave'))
-      current = page
-      for (const item of pages.values()) {
-        item.node.hidden = item !== page
-        if (item === page?.top) item.link.setAttribute('aria-current', 'page')
-        else item.link.removeAttribute('aria-current')
-      }
-      root.classList.toggle('serviceIndex', page == null)
-      root.dataset.page = page?.top.key ?? ''
-      if (page) {
-        page.node.dispatchEvent(new Event('enter'))
-        page.node.scrollTop = 0
-      }
-      if (focus) {
-        const target = previous?.parent === page ? previous.link : page?.title
-        target?.focus({ preventScroll: true })
-        target?.scrollIntoView({ block: 'nearest' })
-      }
-    }
-    function section(parent, label, name, glyph) {
-      const top = parent === root
-      const key = name || 'page-' + pages.size
-      const node = element('section'), title = element('h3', label)
-      node.className = 'servicePage'
-      node.hidden = true
-      node.setAttribute('aria-label', label)
-      title.tabIndex = -1
-      const owner = top ? null : pages.get(parent)
-      const link = button('', () => open(page))
-      link.className = top ? 'serviceTab' : 'serviceLink'
-      link.dataset.service = key
-      if (glyph) link.innerHTML = icon(glyph)
-      link.append(element('span', label))
-      link.insertAdjacentHTML('beforeend', icon('chevron-right'))
-      const page = { key, node, link, title, parent: owner }
-      page.top = owner?.top ?? page
-      const back = button('', () => open(owner))
-      back.className = top ? 'serviceBack mobileBack' : 'serviceBack'
-      back.innerHTML = icon('arrow-left')
-      back.append(owner?.title.textContent ?? t('Сервис', 'Service'))
-      node.append(back, title)
-      pages.set(node, page)
-      ;(top ? nav : parent).append(link)
-      content.append(node)
-      return node
-    }
-    function go(target) {
-      const page = pages.get(target)
-      if (page) open(page)
-    }
-    function start(key) {
-      const home = pages.values().next().value
-      const chosen = [...pages.values()].find(item => item.key === key)
-      open(chosen ?? (matchMedia('(max-width: 680px)').matches ? null : home), false)
-      const media = matchMedia('(max-width: 680px)')
-      const resize = () => {
-        if (media.matches === false && current == null) open(home, false)
-      }
-      media.addEventListener('change', resize)
-      const stop = new MutationObserver(() => {
-        if (root.contains(nav)) return
-        stop.disconnect()
-        media.removeEventListener('change', resize)
-      })
-      stop.observe(root, { childList: true })
-    }
-    return { section, go, start }
-  }
-
-  function overview(box, { element, tasks }) {
-    const status = element('div')
-    status.className = 'serviceStatus'
-    const state = element('span'), battery = element('span')
-    const totals = element('p'), warning = element('p')
-    warning.className = 'warning'
-    warning.setAttribute('role', 'status')
-    status.append(state, battery)
-    function paint() {
-      state.textContent = online ? tasks[data.dockTask] || states[data.status] || tr('Неизвестный режим') : tr('Нет связи')
-      battery.hidden = online === false || Number.isFinite(data.battery) === false
-      battery.innerHTML = icon(data.status === 2 ? 'battery-charging' : 'battery-full')
-      battery.append(data.battery + '%')
-      const stats = []
-      if (data.totalRuns != null) stats.push(t('Уборок', 'Cleans') + ' · ' + data.totalRuns)
-      if (data.totalArea != null) stats.push(areaText(data.totalArea, 2))
-      if (data.totalSeconds != null) stats.push(Math.round(data.totalSeconds / 360) / 10 + t(' ч', ' h'))
-      totals.textContent = stats.join('  ·  ')
-      const faults = activeFaultCodes()
-      warning.textContent = faults.length ? faultSummary(faults) : ''
-    }
-    status.addEventListener('refresh', paint)
-    paint()
-    box.append(status, totals, warning)
-  }
-
   function supplies(box, parts, names, { element, section, button, reset, send }) {
     box.append(element('h4', t('Ресурс расходников', 'Consumable life')))
     for (const [part, pct] of Object.entries(parts).sort((a, b) => a[1] - b[1])) {
@@ -261,5 +156,5 @@
     if (active()) node.textContent = t('Установка не подтверждена. Проверьте голосовой пакет ещё раз.',
       'Installation unconfirmed. Check the voice pack again.')
   }
-  window.deermaService = { browser, overview, supplies, plumbing, reading, watchVoice }
+  window.deermaService = { supplies, plumbing, reading, watchVoice }
 })()

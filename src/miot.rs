@@ -23,7 +23,9 @@ const BAD: &str = "Получен некорректный ответ miIO.";
 const NO_ACK: &str = "Нет подтверждения от пылесоса. Проверьте его состояние и Wi-Fi.";
 use crate::profiles::{self, Layout, Profile, UNAVAILABLE};
 use std::collections::HashSet;
+#[derive(Clone)]
 pub struct Robot {
+    pub route: crate::xiaomi::Route,
     pub saved_account: Option<String>,
     pub map_enabled: bool,
     pub model: String,
@@ -334,12 +336,9 @@ impl Robot {
             .map_err(|_| "Нужен токен miIO из 32 шестнадцатеричных символов.")?;
         Self::authenticate(address(ip)?, key, expected)
     }
-    fn authenticate(
-        ip: Ipv4Addr,
-        key: [u8; 16],
-        expected: Option<[u8; 4]>,
-    ) -> Result<(Self, Value)> {
-        let mut r = Self {
+    pub(crate) fn new(ip: Ipv4Addr, key: [u8; 16], expected: Option<[u8; 4]>) -> Self {
+        Self {
+            route: Default::default(),
             ip,
             saved_account: None,
             map_enabled: false,
@@ -357,7 +356,14 @@ impl Robot {
             status: 0,
             object: String::new(),
             remote: false,
-        };
+        }
+    }
+    fn authenticate(
+        ip: Ipv4Addr,
+        key: [u8; 16],
+        expected: Option<[u8; 4]>,
+    ) -> Result<(Self, Value)> {
+        let mut r = Self::new(ip, key, expected);
         let info=r.link()?.request("miIO.info",json!([])).map_err(|_|"Нет ответа на проверку модели. Сверьте IP, токен и разрешение локальной сети для BlankClean.")?;
         r.model = info["model"]
             .as_str()
@@ -385,6 +391,7 @@ impl Robot {
         if self.model != verified.model {
             return Err("Модель изменилась. Подключитесь вручную.".into());
         }
+        verified.route = self.route;
         verified.map_enabled = self.map_enabled;
         verified.saved_account = self.saved_account.take();
         *self = verified;
@@ -403,6 +410,9 @@ impl Robot {
         hex::encode(self.did)
     }
     fn link(&mut self) -> Result<Link<'_>> {
+        if self.route.cloud() || self.ip.is_unspecified() {
+            return Err(UNAVAILABLE.into());
+        }
         Link::open(self.ip, self.token, &mut self.did, &mut self.id)
     }
     pub fn plan_report(&mut self) -> Result<Value> {
@@ -528,34 +538,50 @@ impl Robot {
                     Err(_) if index > 0 && profile.layout == Layout::Deerma => break,
                     Err(error) => return Err(error),
                 };
-                for row in response.as_array().ok_or(BAD)? {
-                    if row["code"] != 0 || row["value"].is_null() {
-                        continue;
+                Self::add_readings(profile, &mut out, response.as_array().ok_or(BAD)?);
+            }
+        }
+        self.finish_poll(out)
+    }
+
+    fn add_readings(profile: &Profile, out: &mut Value, rows: &[Value]) {
+        for row in rows {
+            if row["code"] != 0 || row["value"].is_null() {
+                continue;
+            }
+            if let Some((name, _)) = profile
+                .read
+                .iter()
+                .find(|(_, (s, p))| row["siid"] == *s && row["piid"] == *p)
+            {
+                let v = &row["value"];
+                let name = name.as_str();
+                if name == "checkStep" {
+                    out["waterReport"] = deerma::water_report(v);
+                    if let Some(step) = deerma::water_step(v) {
+                        out["checkStep"] = json!(step);
                     }
-                    if let Some((name, _, _)) = chunk
-                        .iter()
-                        .find(|(_, s, p)| row["siid"] == *s && row["piid"] == *p)
-                    {
-                        let v = &row["value"];
-                        if *name == "checkStep" {
-                            out["waterReport"] = deerma::water_report(v);
-                            if let Some(step) = deerma::water_step(v) {
-                                out["checkStep"] = json!(step);
-                            }
-                        } else if *name == "cleanTargets" {
-                            if let Some(targets) = deerma::clean_targets(v) {
-                                out["cleanTargets"] = json!(targets);
-                            }
-                        } else if v.is_boolean()
-                            || v.is_number()
-                            || matches!(*name, "rooms" | "object" | "faults")
-                        {
-                            out[*name] = v.clone()
-                        }
+                } else if name == "cleanTargets" {
+                    if let Some(targets) = deerma::clean_targets(v) {
+                        out["cleanTargets"] = json!(targets);
                     }
+                } else if v.is_boolean()
+                    || v.is_number()
+                    || matches!(name, "rooms" | "object" | "faults")
+                {
+                    out[name] = v.clone()
                 }
             }
         }
+    }
+    pub(crate) fn cloud_readings(&mut self, rows: &[Value]) -> Result<Value> {
+        let mut out = json!({"model": self.model, "fw": self.fw});
+        Self::add_readings(self.profile()?, &mut out, rows);
+        self.finish_poll(out)
+    }
+
+    fn finish_poll(&mut self, mut out: Value) -> Result<Value> {
+        let profile = self.profile()?;
         if profile.layout == Layout::Deerma {
             self.job = out["job"].as_u64().and_then(|n| n.try_into().ok());
             deerma::station_state(&mut out);
@@ -629,11 +655,28 @@ impl Robot {
         out["unit"] = json!(hex::encode(self.did));
         Ok(out)
     }
+    #[cfg(test)]
     pub fn zone(&mut self, area: [i32; 4]) -> Result<()> {
-        self.zones(&[area])
+        self.send_zones(None, &[area])
+    }
+    fn send_action(
+        &mut self,
+        state: Option<&crate::State>,
+        s: u8,
+        a: u8,
+        args: Value,
+    ) -> Result<()> {
+        if self.route.cloud() {
+            return crate::xiaomi::send(
+                state.ok_or(UNAVAILABLE)?,
+                self,
+                json!({"action":[s,a,args]}),
+            );
+        }
+        self.link()?.action(s, a, args)
     }
 
-    pub fn zones(&mut self, areas: &[[i32; 4]]) -> Result<()> {
+    pub fn send_zones(&mut self, state: Option<&crate::State>, areas: &[[i32; 4]]) -> Result<()> {
         if self.remote || !matches!(self.status, 1 | 2 | 9) {
             return Err("Дождитесь ожидания или зарядки.".into());
         }
@@ -654,9 +697,27 @@ impl Robot {
             }
             _ => return Err(UNAVAILABLE.into()),
         };
-        self.link()?.action(s, action_id, input)
+        self.send_action(state, s, action_id, input)
     }
     pub fn command(&mut self, op: &str, v: u8, rooms: &[u32]) -> Result<()> {
+        self.control(None, op, v, rooms)
+    }
+
+    pub fn control(
+        &mut self,
+        state: Option<&crate::State>,
+        op: &str,
+        v: u8,
+        rooms: &[u32],
+    ) -> Result<()> {
+        if self.route.cloud()
+            && matches!(
+                op,
+                "enter" | "exit" | "forward" | "left" | "right" | "drive"
+            )
+        {
+            return Err(UNAVAILABLE.into());
+        }
         if self.remote && !matches!(op, "forward" | "left" | "right" | "exit") {
             return Err("Сначала выйдите из режима пульта.".into());
         }
@@ -706,9 +767,14 @@ impl Robot {
             let v = profile.encode(op, v)?;
             if profile.actions.contains_key(op) {
                 let (service, setter) = profile.action(op)?;
-                return self
-                    .link()?
-                    .action(service, setter, json!([{"piid":p,"value":v}]));
+                return self.send_action(state, service, setter, json!([{"piid":p,"value":v}]));
+            }
+            if self.route.cloud() {
+                return crate::xiaomi::send(
+                    state.ok_or(UNAVAILABLE)?,
+                    self,
+                    json!({"write":[s,p,v]}),
+                );
             }
             let r = self.link()?.request(
                 "set_properties",
@@ -784,7 +850,7 @@ impl Robot {
             }
             _ => return Err("Команда недоступна в текущем режиме.".into()),
         };
-        self.link()?.action(s, a, input)?;
+        self.send_action(state, s, a, input)?;
         if op == "enter" {
             self.remote = true
         }
@@ -865,6 +931,7 @@ mod tests {
             }])
         };
         let mut saved = crate::Saved {
+            mode: Default::default(),
             model: Some(MODEL.into()),
             ip: "127.0.0.2".into(),
             key: "000102030405060708090a0b0c0d0e0f".into(),
@@ -949,6 +1016,7 @@ mod tests {
                 key.into(),
                 0,
                 false,
+                None,
                 None,
             );
             if model.starts_with("unknown") {

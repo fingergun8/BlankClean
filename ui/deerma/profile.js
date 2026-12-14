@@ -501,7 +501,8 @@
     }
     const floor = data.floor, ids = data.rooms.map(room => room.id).sort().join(',')
     const saved = data.floorSaved
-    const edit = (op, args, label) => send(op, args, label, { floor, ids, scene, saved })
+    const rooms = markings.roomSnapshot()
+    const edit = (op, args, label) => send(op, args, label, { floor, ids, scene, saved, rooms })
     deermaRooms.maps(box, floors, edit, controls)
     if (data.floorSaved === false) {
       if (supports('saveFloor')) box.append(button(tools.saveFloor, () => edit('saveFloor', floor, t('Карта будет записана на робот.', 'Save this map on the robot.'))))
@@ -592,6 +593,7 @@
           if (valid() === false) return
           if (fresh == null || offline.active || data.floor !== map.floor || data.floorSaved !== map.saved ||
             data.rooms.map(r => r.id).sort().join(',') !== map.ids ||
+            (map.rooms && JSON.stringify(markings.roomSnapshot()) !== JSON.stringify(map.rooms)) ||
             JSON.stringify(fresh.bounds) !== JSON.stringify(map.scene.bounds) ||
             JSON.stringify(fresh.blocks) !== JSON.stringify(map.scene.blocks)) {
             msg.textContent = tr('Карта изменилась.')
@@ -639,10 +641,9 @@
     try {
       const result = await call('details', {})
       if (!valid()) return
-      const { section, go, start } = deermaService.browser(root, { element, button })
+      const { section, go, start } = serviceUI.browser(root, { element, button })
       const box = section(root, t('Состояние', 'Status'), 'status', 'activity')
-      box.querySelector('h3').textContent = profile().name
-      deermaService.overview(box, { element, tasks })
+      serviceUI.overview(box, { element, tasks })
       deermaService.supplies(box, result.parts, supplies, { element, section, button, reset: tools.resetPart, send })
       if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
         rooms(root, section, result.floors, send)
@@ -663,7 +664,6 @@
     roomFields: { identity: roomIdentity, preferences, options: roomOptions, read: roomPreferences, recommended: deermaRooms.recommended },
     layers: deermaLayers, quickScenes: true,
     reading: deermaService.reading,
-    refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { ...tankStates, job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
     dock: { commands: station, tasks, stop, readings, show: showDock, can: canDock, monitor: 'checkWater' },

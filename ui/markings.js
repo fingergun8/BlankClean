@@ -886,7 +886,7 @@ const markings = (() => {
     }
   }
   return {
-    sync, reset, colors, isLine, open, leave, quickSetting, roomTools, receive, retryDelay,
+    sync, reset, colors, isLine, open, leave, quickSetting, roomTools, roomSnapshot, receive, retryDelay,
     get active() { return active() },
     get panning() { return active() && pan },
   }

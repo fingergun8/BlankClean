@@ -137,16 +137,18 @@ const lanUI = (() => {
       if (!authBusy && retries > 0) $('#badge').textContent = tr('Повтор…')
       return
     }
-    $('#mapReport').hidden = modelId() !== baseModel
+    $('#mapReport').hidden = modelId() !== baseModel || !!data.viaXiaomi
     $('#badge').classList.toggle('retrying', !online)
     if (!online) $('#badge').textContent = polling ? tr('Поиск…') : tr('Нет связи')
     const vendor = isAccount(data.provider) && vendorName(data.provider)
     if (vendor && online) $('#badge').textContent = vendor
+    if (data.viaXiaomi && online) $('#badge').textContent = 'Xiaomi Home'
     if (!panel.open || $('#paired').hidden) return
     $('#autoLogin').parentElement.hidden = false
     $('#mapSwitch span').textContent = mapLabel('Карта из Xiaomi Home')
     const indicator = $('#paired .radioIcon')
-    const symbol = vendor ? 'cloud' : 'wifi'
+    window.xiaomiUI?.paint()
+    const symbol = vendor || data.viaXiaomi ? 'cloud' : 'wifi'
     if (indicator.dataset.symbol !== symbol) {
       indicator.innerHTML = icon(symbol)
       indicator.dataset.symbol = symbol
@@ -200,19 +202,24 @@ const lanUI = (() => {
       return
     }
     $('#connectionState').textContent = online
-      ? tr('Подключён по Wi-Fi')
+      ? data.viaXiaomi ? 'Xiaomi Home · Beta' : tr('Подключён по Wi-Fi')
       : polling
         ? tr('Восстанавливаю связь…')
         : tr('Повторю подключение автоматически')
     $('#paired .lanStatus').classList.toggle('scanning', !online || polling)
-    $('#pairedInfo').textContent = (data.ip || '') + ' · ' + (data.fw || '—')
+    $('#pairedInfo').textContent = data.viaXiaomi ? data.model + ' · HTTPS' : (data.ip || '') + ' · ' + (data.fw || '—')
     $('#refresh').disabled = authBusy || polling
-    $('#loginInfo').textContent = savedLogin
+    $('#loginInfo').textContent = savedLogin && data.xiaomiMode
+      ? phrase('Режим управления сохраняется вместе с подключением.', 'Control mode is saved with the connection.')
+      : savedLogin
       ? tr('При смене адреса BlankClean сам найдёт робота в домашней сети.')
       : tr('Для автовхода сохраните подключение в Связке ключей.')
     $('#mapSwitch').hidden = !!window.privacyUI?.blocked || !data.hasCloud || !profile().map
     $('#mapAccess').checked = !!data.cloud
-    $('#cloudInfo').textContent = data.cloud
+    $('#cloudInfo').textContent = data.xiaomiMode && data.xiaomiMode !== 'local'
+      ? data.cloud ? phrase('Карта загружается через Xiaomi Home.', 'Maps are fetched from Xiaomi Home.')
+        : phrase('Загрузка карт отключена. Управление доступно.', 'Map downloads are off. Controls remain available.')
+      : data.cloud
       ? tr('Карта загружается через Xiaomi Home. Команды идут напрямую по Wi-Fi.')
       : tr('Только локальная сеть. BlankClean не обращается к Xiaomi Cloud.')
   }
@@ -259,7 +266,7 @@ const lanUI = (() => {
       return
     }
     mapMessage(
-      (data.rooms?.length && supports('rooms') ? tr('Комнаты доступны по Wi-Fi. ') : '') +
+      (!data.viaXiaomi && data.rooms?.length && supports('rooms') ? tr('Комнаты доступны по Wi-Fi. ') : '') +
         (window.privacyUI?.blocked
           ? tr('Включён режим «Только локальная сеть».')
           : tr('Откройте план с Mac или загрузите актуальную карту из Xiaomi Home.')),
@@ -295,7 +302,7 @@ const lanUI = (() => {
       response(
         enabled
           ? tr('Загрузка карты включена.')
-          : isAccount(data.provider)
+          : isAccount(data.provider) || (data.xiaomiMode && data.xiaomiMode !== 'local')
             ? phrase('Загрузка карты отключена.', 'Map updates disabled.')
             : tr('Осталось только локальное подключение.'),
       )

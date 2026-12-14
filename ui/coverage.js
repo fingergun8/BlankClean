@@ -18,16 +18,13 @@ window.coverageUI = (() => {
     epoch,
     key,
     pins = [],
-    active,
-    tool,
     scope = 0,
     grid,
     loaded = [],
     runs = [],
     sizes = [],
     skip = 0,
-    choice = new Set(),
-    drag
+    choice = new Set()
   const prefs = () => 'bc.layout.' + (demo ? 'demo' : data.unit)
   const layout = (f) =>
     JSON.stringify([
@@ -72,6 +69,9 @@ window.coverageUI = (() => {
       )
     }
   }
+  const editor = createPlanEditor({
+    canvas, items, label, save, linked, valid: () => mode === 'edit' && valid(),
+  })
   function erase(plan) {
     const obj = JSON.parse(localStorage.getItem(prefs()) || '{}')
     delete obj[plan.scene ? layout(plan.scene) : 'image.' + plan.at]
@@ -81,17 +81,17 @@ window.coverageUI = (() => {
     if (!f.mm) return
     for (const p of read(layout(f))) {
       if (p.kind === 'pin') continue
-      const [, dx, dy, color] = items[p.kind]
-      const w = dx / f.mm,
-        h = dy / f.mm
+      const color = items[p.kind][3]
+      const [w, h] = editor.size(p, f)
+      const direction = p.flip ? -1 : 1
       if (p.kind === 'plant') {
-        cylinder(p.x, p.y, w * 0.39, 17 * u, '#dcd5c9', 0, 2 * u)
-        cylinder(p.x, p.y, w * 0.53, 12 * u, color, 16 * u, 3 * u)
+        cylinder(p.x, p.y, w * 0.39, 17 * u, '#dcd5c9')
+        cylinder(p.x, p.y, w * 0.5, 12 * u, color, 16 * u)
       } else {
         const piece = (x, y, b, d, z, c, base = 0) =>
           cub(
-            p.x + (p.turn ? -y : x),
-            p.y + (p.turn ? x : y),
+            p.x + direction * (p.turn ? -y : x),
+            p.y + direction * (p.turn ? x : y),
             p.turn ? d : b,
             p.turn ? b : d,
             z * u,
@@ -99,8 +99,17 @@ window.coverageUI = (() => {
             base * u,
             2 * u,
           )
+        if (p.kind === 'table') {
+          piece(0, 0, w, h, 4, color, 22)
+          for (const x of [-0.41, 0.41])
+            for (const y of [-0.36, 0.36]) piece(w*x, h*y, w*0.06, h*0.09, 22, '#a48161')
+          continue
+        }
         piece(0, 0, w, h, 15, color)
-        if (p.kind === 'sofa') piece(0, -h * 0.4, w, h * 0.2, 13, '#6f8db4', 15)
+        if (p.kind === 'sofa') {
+          piece(0, -h * 0.4, w, h * 0.2, 13, '#6f8db4', 15)
+          for (const x of [-0.45, 0.45]) piece(w*x, h*0.08, w*0.1, h*0.82, 8, '#7697c4', 15)
+        }
         if (p.kind === 'bed')
           for (const sign of [-1, 1]) piece(sign * w * 0.235, -h * 0.32, w * 0.4, h * 0.21, 4, '#edf4ff', 15)
       }
@@ -207,6 +216,11 @@ window.coverageUI = (() => {
     ctx.stroke()
   }
   function paint() {
+    if (mode === 'edit') return editor.draw()
+    if (canvas.width !== 1300 || canvas.height !== 920) {
+      canvas.width = 1300
+      canvas.height = 920
+    }
     const { width: w, height: h } = frame
     const dark = isDark()
     scale = Math.min(1220 / w, 830 / h)
@@ -257,7 +271,7 @@ window.coverageUI = (() => {
       for (const [x, y, a, b, k] of frame.blocks)
         if (k < 0) brush(x * scale, y * scale, a * scale + 0.6, b * scale + 0.6, dark ? '#9badc7' : '#637e9c')
     }
-    if (!photo && mode !== 'edit') {
+    if (!photo) {
       const byRoom = new Map()
       frame.blocks.forEach(([x, y, a, b, k]) => {
         if (k > 0 && a * b > (byRoom.get(k)?.area || 0))
@@ -275,30 +289,14 @@ window.coverageUI = (() => {
       }
     }
     for (const p of pins) {
-      if (p.kind !== 'pin' && mode !== 'edit') continue
+      if (p.kind !== 'pin') continue
       ctx.save()
       ctx.translate(p.x * scale, p.y * scale)
-      const glow = p === active && mode === 'edit'
-      if (p.kind === 'pin') {
-        const picked = choice.has(p.id)
-        const name = (p.name === label(p.id) ? p.name : txt('Проверить', 'Check'))?.slice(0, 22)
-        ctx.font = '600 25px -apple-system,system-ui,sans-serif'
-        const a = ctx.measureText(name).width + 44
-        brush(-a / 2, -25, a, 50, glow || picked ? '#1179fa' : '#17263de6', 25)
-        ink(0, 0, name, 'white', 25)
-      } else {
-        if (p.turn) ctx.rotate(Math.PI / 2)
-        const [, a, b, c] = items[p.kind],
-          pw = Math.max(36, (a * scale) / (frame.mm || 19)),
-          ph = Math.max(35, (b * scale) / (frame.mm || 19))
-        if (glow) brush(-pw / 2 - 5, -ph / 2 - 5, pw + 10, ph + 10, '#1181ff', 13)
-        brush(-pw / 2, -ph / 2, pw, ph, c, 10)
-        if (p.kind === 'sofa') brush(-pw / 2 + 3, -ph / 2 + 2, pw - 6, ph * 0.25, '#4e71a0', 6)
-        if (p.kind === 'bed')
-          for (const n of [0, 1])
-            brush(-pw * 0.45 + n * pw * 0.47, -ph * 0.43, pw * 0.42, ph * 0.2, '#eff5fe', 8)
-        if (p.kind === 'plant') ink(0, 0, '✳', '#17775c', 30)
-      }
+      const name = (p.name === label(p.id) ? p.name : txt('Проверить', 'Check'))?.slice(0, 22)
+      ctx.font = '600 25px -apple-system,system-ui,sans-serif'
+      const a = ctx.measureText(name).width + 44
+      brush(-a / 2, -25, a, 50, choice.has(p.id) ? '#1179fa' : '#17263de6', 25)
+      ink(0, 0, name, 'white', 25)
       ctx.restore()
     }
     ctx.restore()
@@ -380,10 +378,7 @@ window.coverageUI = (() => {
     }
     $('#labNote').textContent =
       mode === 'edit'
-        ? txt(
-            'Выберите предмет или комнату, затем нажмите на план. Метку можно перетащить. Изменения хранятся на компьютере.',
-            'Choose an item or room, then tap the plan. Drag to move. Changes stay on this computer.',
-          )
+        ? ''
         : photo
           ? txt(
               'На снимке можно связать метки с комнатами робота во вкладке «Мой план».',
@@ -416,9 +411,7 @@ window.coverageUI = (() => {
       (demo ? txt('Демо · ', 'Demo · ') : '') +
       (photo
         ? txt('Снимок', 'Snapshot')
-        : mode === 'edit'
-          ? txt('Локальные метки', 'Local markers')
-          : txt('Маршрутов · ', 'Routes · ') + runs.length)
+        : txt('Маршрутов · ', 'Routes · ') + runs.length)
     legend(
       mode === 'edit' || photo
         ? []
@@ -465,7 +458,11 @@ window.coverageUI = (() => {
       node.classList.toggle('selected', node.dataset.lab === mode)
       node.setAttribute('aria-pressed', String(node.dataset.lab === mode))
     }
-    $('#labPeriod').hidden = mode === 'edit' || !!photo
+    const editing = mode === 'edit'
+    dialog.classList.toggle('editingPlan', editing)
+    $('#labTools').hidden = !editing
+    $('#labTop').hidden = $('#labNote').hidden = editing
+    $('#labPeriod').hidden = editing || !!photo
     $('#labMetrics').hidden = mode === 'edit'
     for (const node of $$('[data-lab=miss],[data-lab=compare]')) node.hidden = !!photo
     $('[data-lab=heat]').textContent = photo ? tr('Комнаты') : tr('Проходы')
@@ -476,22 +473,8 @@ window.coverageUI = (() => {
       if (runs.length > 1) sel.selectedIndex = sel.id === 'runA' ? 0 : 1
     }
     stats()
-    editState()
   }
-  function editState() {
-    canvas.style.cursor = mode === 'edit' ? (tool ? 'crosshair' : 'grab') : 'default'
-    $('#delItem').disabled = !active
-    $('#turnItem').disabled = !active || active.kind === 'pin'
-    $('#clearItems').disabled = !pins.length
-    for (const b of $$('[data-furn]')) b.classList.toggle('picked', tool === b.dataset.furn)
-    $('#addPin').classList.toggle('picked', tool === 'pin')
-    if (mode === 'edit' && tool)
-      $('#labKey').textContent = txt(
-        'Нажмите на план, чтобы поставить метку',
-        'Click the plan to place an item',
-      )
-  }
-  async function open() {
+  async function open(initialMode) {
     if (armed || busy || authBusy || atlas.editing || atlas.showingHistory || dialog.open) return
     const opening = ++scope
     epoch = version
@@ -503,7 +486,6 @@ window.coverageUI = (() => {
     loaded = []
     skip = 0
     choice.clear()
-    active = tool = drag = null
     if (!frame && offline.shown?.src) {
       const plan = offline.shown
       const img = new Image()
@@ -522,7 +504,8 @@ window.coverageUI = (() => {
       grid = makeGrid(frame)
     } else return toast(txt('Откройте план квартиры.', 'Open a floor plan.'))
     pins = read(key)
-    mode = photo ? 'edit' : 'heat'
+    editor.start(frame, pins, photo)
+    mode = photo || initialMode === 'edit' ? 'edit' : 'heat'
     $('#labRoom').replaceChildren(...(data.rooms || []).map((r) => new Option(r.name, r.id)))
     $('#labRoom').disabled = $('#addPin').disabled = !linked()
     if (!linked()) $('#labRoom').add(new Option(txt('Комнаты недоступны', 'Rooms unavailable'), ''))
@@ -548,110 +531,15 @@ window.coverageUI = (() => {
       y: Math.min(frame.height, Math.max(0, (((e.clientY - r.top) * 920) / r.height - oy) / scale)),
     }
   }
-  function at(p) {
-    return pins
-      .slice()
-      .reverse()
-      .find((a) => {
-        if (a.kind === 'pin') return Math.abs(a.x - p.x) * scale < 112 && Math.abs(a.y - p.y) * scale < 31
-        let [, w, h] = items[a.kind]
-        if (a.turn) [w, h] = [h, w]
-        return (
-          Math.abs(a.x - p.x) < w / (frame.mm || 19) / 2 && Math.abs(a.y - p.y) < h / (frame.mm || 19) / 2
-        )
-      })
-  }
-  canvas.onpointerdown = (e) => {
-    if (!valid()) return
-    const p = coords(e),
-      hit = at(p)
-    if (mode !== 'edit') {
-      if (hit?.kind === 'pin' && hit.name === label(hit.id)) return pick(hit.id)
-      const k = grid && grid.rooms[Math.floor(p.y / grid.cell) * grid.w + Math.floor(p.x / grid.cell)]
-      if (k > 0) pick(k)
-      return
-    }
-    if (tool) {
-      const id = Number($('#labRoom').value)
-      if (tool === 'pin') {
-        if (!linked() || !data.rooms.some((r) => id === r.id)) return
-        pins = pins.filter((a) => a.kind !== 'pin' || a.id !== id)
-      }
-      if (pins.length >= 60) {
-        $('#labNote').textContent = txt('Достигнут лимит в 60 меток.', 'Limit of 60 markers reached.')
-        return
-      }
-      active = { kind: tool, ...p, ...(tool === 'pin' ? { id, name: label(id) } : {}) }
-      pins.push(active)
-      tool = null
-      save()
-      legend([])
-    } else active = hit
-    if (active) {
-      canvas.setPointerCapture(e.pointerId)
-      drag = { dx: active.x - p.x, dy: active.y - p.y }
-    }
-    editState()
-    paint()
-  }
-  canvas.onpointermove = (e) => {
-    if (!drag || !active || !valid()) return
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!valid() || mode === 'edit') return
     const p = coords(e)
-    active.x = Math.max(0, Math.min(frame.width, p.x + drag.dx))
-    active.y = Math.max(0, Math.min(frame.height, p.y + drag.dy))
-    paint()
-  }
-  canvas.onlostpointercapture = () => {
-    if (drag) save()
-    drag = null
-  }
-  for (const [kind, [name]] of Object.entries(items)) {
-    const b = document.createElement('button')
-    b.textContent = name
-    b.dataset.furn = kind
-    b.onclick = () => {
-      active = null
-      tool = tool === kind ? null : kind
-      legend([])
-      editState()
-      paint()
-    }
-    $('#labItems').append(b)
-  }
-  $('#addPin').onclick = () => {
-    active = null
-    tool = 'pin'
-    editState()
-    paint()
-  }
-  $('#turnItem').onclick = () => {
-    if (active) {
-      active.turn = !active.turn
-      save()
-      paint()
-    }
-  }
-  $('#delItem').onclick = () => {
-    pins = pins.filter((p) => p !== active)
-    active = null
-    save()
-    editState()
-    paint()
-  }
-  $('#clearItems').onclick = async () => {
-    if (
-      !(await confirmAction(
-        txt('Удалить все метки?', 'Remove all markers?'),
-        txt('Исходная карта останется прежней.', 'The original map will stay unchanged.'),
-      )) ||
-      !valid()
-    )
-      return
-    pins = []
-    active = tool = null
-    save()
-    render()
-  }
+    const hit = pins.findLast((a) =>
+      a.kind === 'pin' && Math.abs(a.x - p.x) * scale < 112 && Math.abs(a.y - p.y) * scale < 31)
+    if (hit && hit.name === label(hit.id)) return pick(hit.id)
+    const k = grid && grid.rooms[Math.floor(p.y / grid.cell) * grid.w + Math.floor(p.x / grid.cell)]
+    if (k > 0) pick(k)
+  })
   $('#useRooms').onclick = () => {
     if (
       !valid() ||
@@ -675,8 +563,8 @@ window.coverageUI = (() => {
   }
   for (const b of $$('[data-lab]'))
     b.onclick = () => {
+      editor.cancel()
       mode = b.dataset.lab
-      tool = active = null
       render()
     }
   for (const s of ['runA', 'runB'])
@@ -689,9 +577,10 @@ window.coverageUI = (() => {
   $('#roomLab').onclick = open
   dialog.onclose = () => {
     scope++
+    editor.stop()
     photo = grid = frame = null
     loaded = runs = pins = []
-    ctx.clearRect(0, 0, 1300, 920)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
     atlas.invalidate()
   }
   const grids = new WeakMap()
@@ -712,12 +601,6 @@ window.coverageUI = (() => {
       state.end = n
       return state
     },
-    async furnish() {
-      await open()
-      if (valid()) {
-        mode = 'edit'
-        render()
-      }
-    },
+    furnish: () => open('edit'),
   }
 })()

@@ -1,5 +1,10 @@
 // English UI strings keyed by the Russian source. Device and user data stay unchanged.
 const english = {
+  "Для облачного управления нужен вход по QR-коду Xiaomi Home.": "Scan a Xiaomi Home QR code to enable cloud control.",
+  "Не удалось получить состояние через Xiaomi Home.": "Could not read the robot status from Xiaomi Home.",
+  "Робот недоступен через Xiaomi Home. Проверьте питание и регион.": "Xiaomi Home cannot reach the robot. Check its power and region.",
+  "Xiaomi Home не подтвердил команду. Проверьте состояние робота.": "Xiaomi Home did not confirm the command. Check the robot status.",
+  "Некорректный ответ Xiaomi Home. Проверьте состояние робота.": "Unexpected Xiaomi Home response. Check the robot status.",
   "Не удалось получить список этажей Xiaomi Home. Повторите запрос.": "Could not read the Xiaomi Home floor list. Try again.",
   "Зоны не должны повторяться.": "Each zone must be different.",
   "Можно выбрать до пяти зон.": "Select up to five zones.",

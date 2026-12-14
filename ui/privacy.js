@@ -13,7 +13,7 @@ window.privacyUI = (() => {
   }
   function paint() {
     const blocked = !!stats?.blocked,
-      vendor = isAccount(data.provider) && vendorName(data.provider)
+      vendor = data.viaXiaomi ? 'Xiaomi Home' : isAccount(data.provider) && vendorName(data.provider)
     for (const node of [
       $('#easyQR'),
       $('#cardQR'),
@@ -77,7 +77,7 @@ window.privacyUI = (() => {
     put(
       'requestCount',
       stats
-        ? ['login', 'maps', 'mova', 'dreame', 'roborock', 'trouver', ...Object.keys(partnerNames)].reduce(
+        ? ['login', 'maps', 'xiaomi', 'mova', 'dreame', 'roborock', 'trouver', ...Object.keys(partnerNames)].reduce(
             (sum, key) => sum + (stats[key] || 0),
             0,
           )
@@ -90,6 +90,7 @@ window.privacyUI = (() => {
             stats.login +
             phrase('  ·  Карта ', '  ·  Maps ') +
             stats.maps +
+            (stats.xiaomi ? '  ·  Xiaomi Home ' + stats.xiaomi : '') +
             (stats.mova ? '  ·  MOVAhome ' + stats.mova : '') +
             (stats.dreame ? '  ·  Dreamehome ' + stats.dreame : '') +
             (stats.roborock ? '  ·  Roborock ' + stats.roborock : '') +
@@ -130,7 +131,8 @@ window.privacyUI = (() => {
               else localStorage.removeItem(k)
             }
         } catch {}
-        if (isAccount(data.provider)) await disconnectRobot(true)
+        if (isAccount(data.provider) || data.viaXiaomi) await disconnectRobot(true)
+        if (data.xiaomiMode) data.xiaomiMode = 'local'
         if (!demo) {
           data.cloud = false
           if (roomsFromMap(profile())) {

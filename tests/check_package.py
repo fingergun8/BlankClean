@@ -19,6 +19,17 @@ result = subprocess.run(
 assert json.loads(result.stdout) == {"error": "Проверьте регион Xiaomi Home."}
 print("PASS · packaged helper runs without credentials or network access")
 
+# Empty reads must be rejected before attempting a network request.
+result = subprocess.run(
+    [str(exe)], input=json.dumps({"op":"xiaomi_control", "region":"ru", "did":"42",
+        "session":{"ssecurity":"test","user_id":"test","service_token":"test"},
+        "request":{"read":[]}}).encode() + b"\n",
+    capture_output=True, timeout=30, check=True,
+)
+assert json.loads(result.stdout) == {"error":"Некорректный ответ Xiaomi Home. Проверьте состояние робота."}
+assert b"BC_REQUEST" not in result.stderr
+print("PASS · Xiaomi Home control adapter loaded offline")
+
 for operation, expected in {
     "deerma_cloud": {"error": "Нет поддержки этой модели."},
     "deerma_events": {"state": "off"},

@@ -35,7 +35,7 @@ window.updateUI = (() => {
   let intent = 0,
     next = 0,
     timer,
-    lastAlert = '',
+    dismissedVersion = '',
     wasBlocked,
     started = false,
     retry = false,
@@ -81,6 +81,10 @@ window.updateUI = (() => {
       'Не удалось установить обновление. Проверьте права доступа и свободное место.',
       'Installation failed. Check permissions and free space.',
     ),
+    save: t(
+      'Не удалось сохранить RPM. Проверьте доступ к папке загрузок и свободное место.',
+      'Could not save the RPM. Check your Downloads folder permissions and free space.',
+    ),
     unsupported: t(
       'Для этого формата установки нужно обновление вручную.',
       'This installation format requires manual updates.',
@@ -107,12 +111,13 @@ window.updateUI = (() => {
       `At launch and every ${checkMinutes} minutes while BlankClean is open.`,
     ),
   )
-  text(
-    '#installHint',
-    t(
-      'Пакет хранится до выхода из приложения. Установку нужно подтвердить. Во время уборки она отложена.',
-      'Downloads are held until you quit. Installation requires your approval after cleaning.',
-    ),
+  const installHint = t(
+    'Пакет хранится до выхода из приложения. Установку нужно подтвердить. Во время уборки она отложена.',
+    'Downloads are held until you quit. Installation requires your approval after cleaning.',
+  )
+  const rpmHint = t(
+    'BlankClean проверит подпись Tauri и сохранит RPM в папку загрузок. Установка через DNF выполняется вручную.',
+    'BlankClean will verify the Tauri signature and save the RPM to Downloads. Install it manually with DNF.',
   )
   text(
     '#updateSource span',
@@ -124,6 +129,9 @@ window.updateUI = (() => {
       available = !!item && !offline
     $('#mac').classList.toggle('hasUpdate', pending())
     $('#updatesTab').classList.toggle('hasUpdate', pending())
+    // A refresh, a cleaning job or another dialog can temporarily obscure an unread offer.
+    if (pending() && settings.open && !$('#updatesPane').hidden && !document.hidden)
+      dismissedVersion = item.version
     if (!available || snoozed() || settings.open || !idle()) alert.hidden = true
     text('#buildLabel', t('Версия ', 'Version ') + versionLabel + ' · ' + platform.name)
     $('#macPanel .dismiss').disabled = phase === 'install'
@@ -157,6 +165,15 @@ window.updateUI = (() => {
                 : checked
                   ? t('Новых стабильных версий нет', 'No newer stable releases')
                   : t('Обновления BlankClean', 'BlankClean updates')
+    const rpm = available && item.manualRpm
+    const saved = rpm && !!item.rpmFile
+    text('#installHint', rpm ? rpmHint : installHint)
+    if (rpm && !problem) {
+      if (phase === 'install') report = t('Сохраняю RPM…', 'Saving RPM…')
+      else if (!working && saved) report = t('RPM сохранён в папку загрузок', 'RPM saved to Downloads')
+      else if (!working && idle() && item.ready)
+        report = t('Подпись Tauri проверена', 'Tauri signature verified')
+    }
     if (!native) report = t('Откройте приложение BlankClean.', 'Open the BlankClean app.')
     else if (!privacyUI.ready) report = t('Проверка настроек сети…', 'Checking network preferences…')
     text('#updateReport span', report)
@@ -177,17 +194,45 @@ window.updateUI = (() => {
     $('#downloadProgress').hidden = phase !== 'download'
     $('#downloadProgress').value = progress
     $('#updateLater').disabled = phase === 'install' || snoozed()
+    $('#rpmGuide').hidden = !rpm
+    $('#rpmGuide code').hidden = !saved
+    text(
+      '#rpmGuide p',
+      saved
+        ? t(
+            'Скопируйте команду и закройте BlankClean. Откройте терминал в папке загрузок и выполните команду.',
+            'Copy the command and quit BlankClean. Run it in a terminal in Downloads.',
+          )
+        : t(
+            'Установите RPM вручную через DNF. BlankClean не запросит пароль.',
+            'Install the RPM manually with DNF. BlankClean will not ask for your password.',
+          ),
+    )
+    text('#rpmGuide code', saved ? 'sudo dnf install ./' + item.rpmFile : '')
+    text(
+      '#rpmGuide small',
+      t(
+        'Если система требует подпись OpenPGP, не отключайте проверку. Используйте AppImage или дождитесь подписанного RPM.',
+        'If your system requires an OpenPGP signature, keep verification enabled. Use AppImage or wait for a signed RPM.',
+      ),
+    )
     $('#applyUpdate').disabled = working || !idle()
+    $('#applyUpdate').hidden = !!saved
+    $('#copyRpm').hidden = !saved
+    text('#copyRpm', t('Скопировать команду', 'Copy command'))
     text(
       '#applyUpdate',
-      item.ready
-        ? t('Установить и перезапустить', 'Install and restart')
-        : t('Обновить сейчас', 'Update now'),
+      rpm
+        ? t('Сохранить RPM', 'Save RPM')
+        : item.ready
+          ? t('Установить и перезапустить', 'Install and restart')
+          : t('Обновить сейчас', 'Update now'),
     )
   }
   function announce() {
-    if (!background || !pending() || lastAlert === item.version || !idle() || $('dialog[open]')) return
-    lastAlert = item.version
+    if (!background || !pending() || dismissedVersion === item.version || !idle() || $('dialog[open]')) return
+    if (!alert.hidden && alert.dataset.version === item.version) return
+    alert.dataset.version = item.version
     text('#updateAlert strong', t('Доступна версия ', 'BlankClean update · ') + item.version)
     text('#updateAlert p', t('Откройте список изменений.', 'See what’s new in this version.'))
     alert.hidden = false
@@ -203,7 +248,8 @@ window.updateUI = (() => {
     if (blocked() || !native) return
     let at = automatic.checked ? next : Infinity
     if (snoozed()) at = Math.min(at, Number(get('until')))
-    if (Number.isFinite(at)) timer = setTimeout(wake, Math.max(1000, Math.min(checkInterval, at - Date.now())))
+    if (Number.isFinite(at))
+      timer = setTimeout(wake, Math.max(1000, Math.min(checkInterval, at - Date.now())))
   }
   function wake() {
     if (blocked() || !native) return
@@ -227,15 +273,15 @@ window.updateUI = (() => {
       const latest = await invoke('check_update')
       if (epoch !== id) return
       if (latest && (!latest.version || !Number.isFinite(latest.size))) throw 'invalid'
+      // Keep the command visible across automatic checks, without fetching a second copy.
+      if (!manual && latest?.manualRpm && item?.rpmFile && latest.version === item.version)
+        latest.rpmFile = item.rpmFile
       item = latest || null
       checked = Date.now()
       retry = false
       success = true
-      background = !manual && automatic.checked
-      if (manual && item) {
-        set('until', 0)
-        lastAlert = item.version
-      }
+      background = automatic.checked
+      if (manual && item) set('until', 0)
     } catch (e) {
       if (epoch !== id) return
       error(e)
@@ -249,7 +295,7 @@ window.updateUI = (() => {
         schedule()
       }
     }
-    if (success && background && item && !item.ready && prefetch.checked) await download()
+    if (success && background && item && !item.ready && !item.rpmFile && prefetch.checked) await download()
   }
   async function download() {
     if (!item || phase || blocked()) return false
@@ -276,18 +322,22 @@ window.updateUI = (() => {
     }
   }
   $('#applyUpdate').onclick = async () => {
-    if (!item || phase || blocked() || !idle()) return
+    if (!item || item.rpmFile || phase || blocked() || !idle()) return
     const selected = item,
       approval = ++intent
     const yes = await confirmAction(
-      t('Обновить BlankClean?', 'Update BlankClean?'),
+      selected.manualRpm
+        ? t('Сохранить RPM?', 'Save the RPM?')
+        : t('Обновить BlankClean?', 'Update BlankClean?'),
       'BlankClean ' +
         selected.version +
         ' · ' +
-        t(
-          'После проверки подписи приложение установит обновление и перезапустится.',
-          'After verification, BlankClean will install the update and restart.',
-        ),
+        (selected.manualRpm
+          ? rpmHint
+          : t(
+              'После проверки подписи приложение установит обновление и перезапустится.',
+              'After verification, BlankClean will install the update and restart.',
+            )),
     )
     if (!yes || selected !== item || !idle() || blocked() || phase) return
     if (!selected.ready && !(await download())) return
@@ -307,7 +357,17 @@ window.updateUI = (() => {
     problem = ''
     paint()
     try {
-      await invoke('install_update', { version: selected.version })
+      const result = await invoke('install_update', { version: selected.version })
+      if (selected.manualRpm && selected === item) {
+        if (typeof result !== 'string' || !/^BlankClean-\d+\.\d+\.\d+(-\d+)?\.rpm$/.test(result))
+          throw 'invalid'
+        selected.rpmFile = result
+        selected.ready = false
+        phase = ''
+        paint()
+        schedule()
+        $('#rpmGuide code').focus()
+      }
     } catch (e) {
       selected.ready = false
       phase = ''
@@ -315,18 +375,36 @@ window.updateUI = (() => {
       paint()
     }
   }
+  $('#copyRpm').onclick = async () => {
+    const code = $('#rpmGuide code')
+    if (!item?.rpmFile || code.hidden || blocked()) return
+    const range = document.createRange()
+    range.selectNodeContents(code)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    try {
+      if (!document.execCommand('copy')) await navigator.clipboard.writeText(code.textContent)
+      toast(t('Команда скопирована', 'Command copied'))
+    } catch {
+      toast(t('Нажмите Ctrl+C, чтобы скопировать команду.', 'Press Ctrl+C to copy the command.'))
+    }
+  }
   function snooze() {
     if (!item) return
     intent++
     set('deferred', item.version)
     set('until', Date.now() + 86400000)
-    lastAlert = ''
+    dismissedVersion = ''
     background = true
     paint()
     schedule()
   }
   $('#snoozeUpdate').onclick = $('#updateLater').onclick = snooze
-  $('#hideUpdate').onclick = () => (alert.hidden = true)
+  $('#hideUpdate').onclick = () => {
+    if (item) dismissedVersion = item.version
+    alert.hidden = true
+  }
   $('#reviewUpdate').onclick = () => {
     if ($('dialog[open]') || busy || armed || authBusy) return
     alert.hidden = true
@@ -345,7 +423,7 @@ window.updateUI = (() => {
   }
   prefetch.onchange = () => {
     set('prefetch', prefetch.checked ? 'on' : 'off')
-    if (prefetch.checked && automatic.checked && item && !item.ready) download()
+    if (prefetch.checked && automatic.checked && item && !item.rpmFile && !item.ready) download()
   }
   function privacy() {
     if (!privacyUI.ready || !native) return
@@ -357,7 +435,7 @@ window.updateUI = (() => {
     phase = ''
     problem = ''
     checked = 0
-    lastAlert = ''
+    dismissedVersion = ''
     next = 0
     retry = false
     clearTimeout(timer)
@@ -371,10 +449,8 @@ window.updateUI = (() => {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) wake()
   })
-  settings.addEventListener('close', () => {
-    intent++
-    if (item && pending()) lastAlert = item.version
-  })
+  settings.addEventListener('close', () => intent++)
+  document.addEventListener('close', announce, true)
   settings.addEventListener('cancel', (e) => {
     if (phase === 'install') e.preventDefault()
   })

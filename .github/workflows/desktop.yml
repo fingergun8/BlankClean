@@ -54,6 +54,7 @@ jobs:
       - name: Cloud adapter and synthetic maps
         run: |
           PYTHONPATH=bridge python tests/test_cloud.py
+          PYTHONPATH=bridge python -m unittest discover -s tests -p test_xiaomi_control.py
           PYTHONPATH=bridge python tests/test_dreame.py
           PYTHONPATH=bridge python tests/test_mova.py
           PYTHONPATH=bridge python tests/test_trouver.py

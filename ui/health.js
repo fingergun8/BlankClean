@@ -38,11 +38,14 @@ window.healthUI = (() => {
       change: list.length < 6 ? null : Math.round(100 * (rate / median(list.slice(3, 6)) - 1)),
     }
   }
-  function paint(rows) {
-    const visible = parts
-      .filter(([k]) => k in profile().read || k + 'Hours' in profile().read)
+  const counters = () => parts.filter(([k]) => k in profile().read || k + 'Hours' in profile().read)
+  function readings() {
+    return counters()
       .map(([k, g, n]) => ({ k, g, n, pct: value(data[k], 100), hours: value(data[k + 'Hours']) }))
       .filter((v) => demo || !isAccount(data.provider) || v.pct != null || v.hours != null)
+  }
+  function paint(rows) {
+    const visible = readings()
     const read = visible.filter((v) => v.pct != null)
     const avg = read.length ? Math.round(read.reduce((s, v) => s + v.pct, 0) / read.length) : null
     const low = visible.filter((v) => (v.pct != null && v.pct <= 10) || v.hours === 0)
@@ -191,5 +194,5 @@ window.healthUI = (() => {
               : t('Коды ошибок недоступны', 'Fault codes unavailable'))
   }
   $('#healthProfile').onclick = compatUI.show
-  return { paint, dailyHours }
+  return { paint, dailyHours, readings, hasCounters: () => counters().length > 0 }
 })()

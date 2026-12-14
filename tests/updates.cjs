@@ -9,7 +9,11 @@ const { pathToFileURL } = require('node:url')
   try {
     for (const locale of ['ru-RU', 'en-US']) {
       const ru = locale === 'ru-RU'
-      const p = await b.newPage({ locale, viewport: { width: 935, height: 640 } })
+      const p = await b.newPage({
+        locale,
+        viewport: { width: 935, height: 640 },
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
+      })
       const errors = []
       p.on('pageerror', (e) => {
         errors.push(e.message)
@@ -43,6 +47,10 @@ const { pathToFileURL } = require('node:url')
                 if (window.failCheck) throw 'network'
                 return offer ? { ...offer } : null
               }
+              if (op === 'install_update' && offer.manualRpm) {
+                if (window.saveFails) throw 'save'
+                return 'BlankClean-1.5.2-1.rpm'
+              }
               if (op === 'download_update') {
                 handlers['update-progress']({ payload: 50 })
                 if (window.bad) throw 'signature'
@@ -71,7 +79,21 @@ const { pathToFileURL } = require('node:url')
         ru,
       )
       if (ru) await click('#theme')
+      // Navigating through unrelated settings must not consume an unseen update.
+      await click('#mac')
       await elapsed(3000)
+      assert(await p.locator('#updateAlert').isHidden())
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('#updateAlert')
+      await p.evaluate(() => {
+        mapBusy = true
+        updateUI.stateChanged()
+      })
+      assert(await p.locator('#updateAlert').isHidden())
+      await p.evaluate(() => {
+        mapBusy = false
+        updateUI.stateChanged()
+      })
       await p.waitForSelector('#updateAlert')
       assert.equal(await count('check'), 1)
       assert.equal(await count('download'), 0)
@@ -102,6 +124,8 @@ const { pathToFileURL } = require('node:url')
       await p.waitForSelector('#updateAlert')
       assert.equal(await count('check'), 4)
       await click('#hideUpdate')
+      await p.evaluate(() => updateUI.stateChanged())
+      assert(await p.locator('#updateAlert').isHidden())
       await click('#mac')
       await click('#checkUpdate')
       await click('#applyUpdate')
@@ -173,11 +197,49 @@ const { pathToFileURL } = require('node:url')
       await click('#doAction')
       await p.waitForFunction(() => ops.some(([op]) => op === 'install_update'))
       assert.equal(await count('install'), 1)
+      assert(await p.locator('#rpmGuide').isHidden())
+      await p.reload()
+      await p.evaluate(() => {
+        window.offer = { version: '1.5.2', size: 33312000, manualRpm: true }
+        window.saveFails = true
+      })
+      await elapsed(3000)
+      await p.waitForSelector('#updateAlert')
+      await click('#reviewUpdate')
+      assert.match(await p.innerText('#applyUpdate'), /RPM/)
+      await click('#applyUpdate')
+      assert.match(await p.innerText('#confirmBody'), /DNF/)
+      await click('#doAction')
+      await p.waitForFunction(() => /сохранить RPM|save the RPM/i.test($('#updateReport').textContent))
+      assert(await p.locator('#rpmGuide code').isHidden())
+      await p.evaluate(() => {
+        window.saveFails = false
+      })
+      await click('#applyUpdate')
+      await click('#doAction')
+      await p.waitForSelector('#rpmGuide code')
+      assert.equal(await p.innerText('#rpmGuide code'), 'sudo dnf install ./BlankClean-1.5.2-1.rpm')
+      assert(await p.locator('#applyUpdate').isHidden())
+      assert(await p.locator('#macPanel .dismiss').isEnabled())
+      await shot('rpm')
+      await p.evaluate(() => {
+        document.execCommand = (cmd) => {
+          if (cmd === 'copy') window.copiedRpm = getSelection().toString()
+          return true
+        }
+      })
+      await click('#copyRpm')
+      assert.equal(await p.evaluate(() => window.copiedRpm), 'sudo dnf install ./BlankClean-1.5.2-1.rpm')
+      const downloads = await count('download')
+      await elapsed(30 * minute + 1000)
+      assert(await p.locator('#rpmGuide code').isVisible())
+      assert.equal(await count('download'), downloads)
+      assert.equal(await count('install'), 2)
       assert.deepEqual(errors, [])
       console.log(
         'PASS',
         locale,
-        'launch, 30 min, wake, tomorrow, approval, bad signature, busy, offline, retry, opt-in and restart',
+        'launch, 30 min, wake, tomorrow, approval, bad signature, busy, offline, retry, opt-in, restart and manual RPM',
       )
       await p.close()
     }

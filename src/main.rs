@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod activity;
+#[path = "deerma/events.rs"]
+mod deerma_events;
 #[cfg(not(target_os = "macos"))]
 mod keychain;
 mod lan;
@@ -9,12 +11,11 @@ mod mac;
 #[path = "desktop.rs"]
 mod mac;
 mod miot;
-#[path = "deerma/events.rs"]
-mod deerma_events;
 mod privacy;
 mod profiles;
 mod updates;
 mod vendor;
+mod xiaomi;
 use miot::Robot;
 #[cfg(target_os = "macos")]
 use security_framework::passwords as keychain;
@@ -33,6 +34,8 @@ const EXPIRED: &str = "Сеанс подключения завершён.";
 type Sessions = HashMap<String, (Robot, Option<Value>)>;
 #[derive(Default)]
 struct State {
+    #[cfg(test)]
+    simulated_cloud: Option<fn(&Value) -> Result<Value>>,
     gate: Mutex<privacy::Gate>,
     updates: updates::Updates,
     finder: lan::Finder,
@@ -142,7 +145,7 @@ fn qr_read(state: tauri::State<State>) -> Result<Value> {
                 .as_array()
                 .ok_or(EXPIRED)?
                 .iter()
-                .map(|d| json!({"ip":d["ip"],"name":d["name"],"model":d["model"],"unit":xiaomi_did(d).map(hex::encode),"supported":profiles::find(d["model"].as_str().unwrap_or_default()).is_ok()}))
+                .map(|d| json!({"ip":d["ip"],"name":d["name"],"cloudControl":xiaomi_did(d).is_some() && xiaomi::supported(d["model"].as_str().unwrap_or_default()),"model":d["model"],"unit":xiaomi_did(d).map(hex::encode),"supported":profiles::find(d["model"].as_str().unwrap_or_default()).is_ok()}))
                 .collect();
             login.found = Some(reply);
             Ok(json!({"devices":devices}))
@@ -216,6 +219,8 @@ async fn task<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static)
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Saved {
     #[serde(default)]
+    mode: xiaomi::Mode,
+    #[serde(default)]
     model: Option<String>,
     ip: String,
     key: String,
@@ -228,6 +233,7 @@ fn decode_saved(bytes: &[u8]) -> Result<Saved> {
     }
     let (ip, key): (String, String) = serde_json::from_slice(bytes).map_err(|_| EXPIRED)?;
     Ok(Saved {
+        mode: Default::default(),
         model: None,
         ip,
         key,
@@ -324,10 +330,11 @@ async fn pair(
     index: usize,
     save: bool,
     slot: Option<String>,
+    mode: Option<xiaomi::Mode>,
 ) -> Result<Value> {
     task(move || {
         let state = app.state::<State>();
-        pair_inner(&state, method, ip, token, index, save, slot)
+        pair_inner(&state, method, ip, token, index, save, slot, mode)
     })
     .await
 }
@@ -339,8 +346,12 @@ fn pair_inner(
     index: usize,
     save: bool,
     slot: Option<String>,
+    mode: Option<xiaomi::Mode>,
 ) -> Result<Value> {
     let mut current = lock(&state.robot)?;
+    if current.as_ref().is_some_and(|r| r.bit_active()) {
+        return Err("Сначала выйдите из режима BIT в разделе «Сервис».".into());
+    }
     if current.as_ref().is_some_and(|r| r.remote) {
         return Err("Сначала выйдите из пульта.".into());
     }
@@ -364,8 +375,9 @@ fn pair_inner(
         let unit = selected.ok_or(EXPIRED)?;
         let mut others = lock(&state.others)?;
         let (target, cloud) = others.get_mut(unit).ok_or(EXPIRED)?;
-        let mut data = target.refresh(&state.finder)?;
+        let mut data = xiaomi::refresh(state, target, cloud.as_ref(), None)?;
         annotate(&mut data, target, cloud.is_some());
+        xiaomi::describe(&mut data, target, cloud.as_ref());
         let target = others.remove(unit).ok_or(EXPIRED)?;
         activate(state, &mut current, &mut others, target)?;
         return Ok(data);
@@ -403,6 +415,13 @@ fn pair_inner(
             let d = &v["devices"][index];
             profiles::find(d["model"].as_str().ok_or(EXPIRED)?)?;
             Saved {
+                mode: if xiaomi::supported(d["model"].as_str().unwrap_or_default())
+                    && xiaomi_did(d).is_some()
+                {
+                    mode.unwrap_or_default()
+                } else {
+                    xiaomi::Mode::Local
+                },
                 model: d["model"].as_str().map(str::to_string),
                 ip: if ip.trim().is_empty() {
                     d["ip"].as_str().unwrap_or("").into()
@@ -417,6 +436,7 @@ fn pair_inner(
             }
         }
         "local" => Saved {
+            mode: Default::default(),
             model: None,
             ip,
             key: token,
@@ -435,8 +455,29 @@ fn pair_inner(
         _ => return Err(EXPIRED.into()),
     };
     let original = profile.ip.clone();
+    let recover = method == "saved" && mode == Some(xiaomi::Mode::Cloud);
+    if recover {
+        lock(&state.gate)?.allow()?;
+        if !xiaomi::can_offer(&profile) {
+            return Err(EXPIRED.into());
+        }
+        profile.mode = xiaomi::Mode::Cloud;
+    }
     let (mut robot, mut data) = if method == "saved" || profile.did.is_some() {
-        reconnect(&state.finder, &mut profile)?
+        let control = profile.mode;
+        match xiaomi::connect(state, &mut profile, control) {
+            Ok(connected) => connected,
+            Err(e)
+                if method == "saved"
+                    && xiaomi::can_offer(&profile)
+                    && !lock(&state.gate)?.blocked =>
+            {
+                return Ok(
+                    json!({"offerXiaomi":true, "error":e, "unit":profile.did.map(hex::encode)}),
+                );
+            }
+            Err(e) => return Err(e),
+        }
     } else {
         Robot::connect(&profile.ip, &profile.key, profile.did)?
     };
@@ -458,7 +499,7 @@ fn pair_inner(
     profile.did = Some(robot.did);
     profile.model = Some(robot.model.clone());
     if method == "saved" || save {
-        let changed = method != "saved" || original != profile.ip || missing_id;
+        let changed = method != "saved" || original != profile.ip || missing_id || recover;
         if changed && !store(&profile, &name) {
             data["saveFailed"] = json!(true)
         } else {
@@ -469,6 +510,7 @@ fn pair_inner(
         method == "qr" && !lock(&state.gate)?.blocked && !robot.profile()?.map.is_empty();
     data["slot"] = json!(destination);
     annotate(&mut data, &robot, profile.cloud.is_some());
+    xiaomi::describe(&mut data, &robot, profile.cloud.as_ref());
     let mut others = lock(&state.others)?;
     others.remove(&unit);
     activate(state, &mut current, &mut others, (robot, profile.cloud))?;
@@ -500,8 +542,8 @@ fn activate(
 async fn background(app: tauri::AppHandle, unit: String, slot: Option<String>) -> Result<Value> {
     task(move || {
         let state = app.state::<State>();
-        if let Some((r, _)) = lock(&state.others)?.get_mut(&unit) {
-            let data = r.refresh(&state.finder)?;
+        if let Some((r, c)) = lock(&state.others)?.get_mut(&unit) {
+            let data = xiaomi::refresh(&state, r, c.as_ref(), None)?;
             return Ok(summary(&data));
         }
         if slot.as_deref().is_some_and(vendor::valid_unit) {
@@ -511,7 +553,16 @@ async fn background(app: tauri::AppHandle, unit: String, slot: Option<String>) -
         let bytes = keychain::get_generic_password(SERVICE, &name).map_err(|_| EXPIRED)?;
         let mut saved = decode_saved(&bytes)?;
         let original = saved.ip.clone();
-        let (mut robot, data) = reconnect(&state.finder, &mut saved)?;
+        if saved
+            .did
+            .map(hex::encode)
+            .as_deref()
+            .is_some_and(|id| id != unit)
+        {
+            return Err(EXPIRED.into());
+        }
+        let control = saved.mode;
+        let (mut robot, data) = xiaomi::connect(&state, &mut saved, control)?;
         if robot.unit() != unit {
             return Err(EXPIRED.into());
         }
@@ -615,9 +666,6 @@ async fn clean_zone(
         if !r.map_enabled || r.did != frame.did || r.object != frame.object {
             return Err("Карта изменилась.".into());
         }
-        if extra.is_empty() {
-            return r.zone(area);
-        }
         let mut areas = vec![area];
         for rectangle in extra {
             frame.validate(stamp, rectangle)?;
@@ -626,12 +674,17 @@ async fn clean_zone(
             }
             areas.push(rectangle);
         }
-        r.zones(&areas)
+        r.send_zones(Some(&state), &areas)
     })
     .await
 }
 impl State {
     fn cloud_reply(&self, req: &Value) -> Result<Value> {
+        #[cfg(test)]
+        if let Some(reply) = self.simulated_cloud {
+            lock(&self.gate)?.allow()?;
+            return reply(req);
+        }
         let worker = helper(self, req)?;
         let reader = lock(&worker)?.stdout.take().ok_or(FAILED)?;
         let mut line = String::new();
@@ -673,7 +726,8 @@ async fn deerma_cloud(
                 return Err(EXPIRED.into());
             }
             match op.as_str() {
-                "firmware" | "messages" | "history" | "events" | "bitResults" if key.is_empty() => {}
+                "firmware" | "messages" | "history" | "events" | "bitResults" if key.is_empty() => {
+                }
                 "record" if key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit()) => {}
                 "floors" if key.is_empty() => req["action"] = json!(profile.action("getMapList")?),
                 "floor" if key.len() <= 2 && key.parse::<u8>().is_ok_and(|id| id <= 99) => {
@@ -694,7 +748,9 @@ async fn deerma_cloud(
                 let result = state.deerma_events(&req, maps, true).ok();
                 match result {
                     Some(reply)
-                        if reply["events"].as_array().is_some_and(|events| !events.is_empty()) =>
+                        if reply["events"]
+                            .as_array()
+                            .is_some_and(|events| !events.is_empty()) =>
                     {
                         reply
                     }
@@ -926,6 +982,9 @@ async fn device(
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
         if op == "disconnect" {
+            if robot.bit_active() {
+                robot.deerma_tool("quitBitMode", &json!({"confirmed": true}))?;
+            }
             if robot.remote {
                 robot.command("exit", 0, &[])?
             }
@@ -934,7 +993,9 @@ async fn device(
             *lock(&state.cloud)? = None;
             *lock(&state.events)? = None;
         } else if op == "poll" {
-            let mut data = robot.refresh(&state.finder)?;
+            let cloud = lock(&state.cloud)?.clone();
+            let mut data = xiaomi::refresh(&state, robot, cloud.as_ref(), None)?;
+            xiaomi::describe(&mut data, robot, cloud.as_ref());
             if data["relocated"] == true {
                 *lock(&state.map)? = None;
             }
@@ -944,7 +1005,7 @@ async fn device(
             if op == "start" && rooms.is_empty() == false && robot.profile()?.rooms_from_map() {
                 drop(require_map(&state.map, robot, stamp)?);
             }
-            robot.command(&op, value, &rooms)?
+            robot.control(Some(&state), &op, value, &rooms)?
         }
         Ok(Value::Null)
     })
@@ -977,6 +1038,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             privacy::cloud_privacy,
+            xiaomi::xiaomi_mode,
             updates::check_update,
             updates::download_update,
             updates::install_update,
@@ -1017,9 +1079,13 @@ fn main() {
                 }
                 if let Ok(mut r) = state.robot.lock()
                     && let Some(bot) = r.as_mut()
-                    && bot.remote
                 {
-                    let _ = bot.command("exit", 0, &[]);
+                    // The in-process BIT timeout cannot run once the app exits.
+                    if bot.bit_active() {
+                        let _ = bot.deerma_tool("quitBitMode", &json!({"confirmed": true}));
+                    } else if bot.remote {
+                        let _ = bot.command("exit", 0, &[]);
+                    }
                 }
             }
         })

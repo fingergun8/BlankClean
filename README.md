@@ -56,7 +56,7 @@
 
 | Connection | Sign in with | What you can do |
 | --- | --- | --- |
-| **Xiaomi Home / miIO** | QR code or IP and token | Control the robot on your LAN, run diagnostics and select rooms on supported models |
+| [**Xiaomi Home / miIO**](docs/xiaomi.md) | QR code or IP and token | Local Wi-Fi and Xiaomi Home cloud control (beta) on compatible MIoT models. Manual driving and diagnostics require Wi-Fi |
 | [**Dreamehome**](docs/dreamehome.md) · Beta | Region and Dreamehome account | View maps and clean rooms or zones. Manual driving is available on L50s Pro Ultra and Complete |
 | [**MOVAhome**](docs/dreamehome.md) · Beta | Region and MOVAhome account | Control compatible robots, view maps and select rooms |
 | [**Roborock**](docs/roborock.md) · Beta | Email code | Control cleaning and import history. Maps require V1 |

@@ -197,7 +197,7 @@ pub async fn check_update(app: tauri::AppHandle) -> Reply<Option<Value>> {
         })
         .and_then(|p| p.verified);
     let response = json!({"version":update.version,"notes":update.body.as_deref().unwrap_or("").chars().take(4000).collect::<String>(),
-        "size":size,"ready":verified.is_some()});
+        "size":size,"ready":verified.is_some(),"manualRpm":platform.ends_with("-rpm")});
     update.timeout = Some(Duration::from_secs(300));
     *entry = Some(Pending {
         update,
@@ -247,15 +247,46 @@ pub async fn download_update(app: tauri::AppHandle, version: String) -> Reply<()
     Ok(())
 }
 
+// Only the native updater selects the directory, filename and verified payload.
+// Publish the complete file atomically, never replacing an existing download.
+#[cfg(any(target_os = "linux", test))]
+fn save_rpm(dir: &std::path::Path, version: &Version, bytes: &[u8]) -> Reply<String> {
+    use std::io::{ErrorKind, Write};
+    if !bytes.starts_with(&[0xed, 0xab, 0xee, 0xdb])
+        || !version.pre.is_empty()
+        || !version.build.is_empty()
+    {
+        return Err("invalid");
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| "save")?;
+    temp.write_all(bytes)
+        .and_then(|_| temp.as_file().sync_all())
+        .map_err(|_| "save")?;
+    for n in 0..100 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let name = format!("BlankClean-{version}{suffix}.rpm");
+        match temp.persist_noclobber(dir.join(&name)) {
+            Ok(_) => return Ok(name),
+            Err(err) if err.error.kind() == ErrorKind::AlreadyExists => temp = err.file,
+            Err(_) => return Err("save"),
+        }
+    }
+    Err("save")
+}
+
 #[tauri::command]
-pub async fn install_update(app: tauri::AppHandle, version: String) -> Reply<()> {
+pub async fn install_update(app: tauri::AppHandle, version: String) -> Reply<Option<String>> {
     let state = app.state::<State>();
     let mut entry = state.updates.pending.try_lock().map_err(|_| "busy")?;
     allowed(&state)?;
     if lock(&state.robot)
         .map_err(|_| "busy")?
         .as_ref()
-        .is_some_and(|r| r.remote)
+        .is_some_and(|r| r.remote || r.bit_active())
     {
         return Err("busy");
     }
@@ -264,6 +295,18 @@ pub async fn install_update(app: tauri::AppHandle, version: String) -> Reply<()>
         .filter(|p| p.update.version == version)
         .ok_or("stale")?;
     let bytes = p.verified.take().ok_or("stale")?;
+    // Avoid Tauri's second password prompt after a failed pkexec rpm -U.
+    // DNF runs separately under the user's normal system policy.
+    #[cfg(any(target_os = "linux", test))]
+    if matches!(bundle_type(), Some(BundleType::Rpm)) {
+        let dir = app.path().download_dir().map_err(|_| "save")?;
+        let release = Version::parse(&p.update.version).map_err(|_| "invalid")?;
+        let file = tauri::async_runtime::spawn_blocking(move || save_rpm(&dir, &release, &bytes))
+            .await
+            .map_err(|_| "save")??;
+        *entry = None;
+        return Ok(Some(file));
+    }
     let update = p.update.clone();
     task(move || update.install(bytes).map_err(|_| "install".to_string()))
         .await
@@ -272,12 +315,26 @@ pub async fn install_update(app: tauri::AppHandle, version: String) -> Reply<()>
     // Windows exits into its native installer. macOS and Linux restart here.
     #[cfg(not(windows))]
     app.request_restart();
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rpm_save_never_overwrites_or_accepts_unexpected_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let version = Version::parse("1.5.2").unwrap();
+        let bytes = [0xed, 0xab, 0xee, 0xdb, 1];
+        assert_eq!(save_rpm(dir.path(), &version, b"wrong"), Err("invalid"));
+        let first = save_rpm(dir.path(), &version, &bytes).unwrap();
+        assert_eq!(first, "BlankClean-1.5.2.rpm");
+        let next = save_rpm(dir.path(), &version, &bytes[..4]).unwrap();
+        assert_eq!(next, "BlankClean-1.5.2-1.rpm");
+        assert_eq!(std::fs::read(dir.path().join(first)).unwrap(), bytes);
+        assert_eq!(std::fs::read(dir.path().join(next)).unwrap(), bytes[..4]);
+        assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    }
     #[test]
     fn only_new_stable_releases() {
         let current = Version::parse("1.4.0-beta.2").unwrap();

@@ -41,6 +41,17 @@
   overflow: auto;
   margin-bottom: 16px;
 }
+#botList .savedXiaomi {
+  display: grid;
+  gap: 6px;
+}
+#botList .savedXiaomi > button:last-child {
+  background: var(--select);
+  color: var(--accent);
+  font-size: 13px;
+  min-height: 40px;
+  border-radius: 14px;
+}
 #botList .bot {
   position: relative;
   display: flex;

@@ -156,7 +156,7 @@ const ease = (() => {
       $('#badge').title = ''
       return
     }
-    const cloud = isAccount(data.provider),
+    const cloud = isAccount(data.provider) || data.viaXiaomi,
       good = samples.filter(Number.isFinite).sort((a, b) => a - b)
     const mid = Math.floor(good.length / 2)
     const median = good.length % 2 ? good[mid] : Math.round((good[mid - 1] + good[mid]) / 2),
