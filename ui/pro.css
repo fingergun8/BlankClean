@@ -455,6 +455,41 @@ main.analysisPage > aside {
 .compareRow strong {
   font-weight: 510;
 }
+#wear {
+  container-type: inline-size;
+}
+.wearRow {
+  display: grid;
+  grid-template-columns: minmax(0, 35%) 1fr 42px;
+  align-items: center;
+  gap: 4px 10px;
+  padding-block: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.wearRow strong,
+.wearRow small {
+  text-align: right;
+}
+.wearRow small {
+  grid-column: 1 / -1;
+  color: var(--off);
+  font-size: 12px;
+}
+.wearRow.low strong,
+.wearRow.low small {
+  color: var(--warn);
+}
+.wearRow.low .paceBar b {
+  background: var(--warn);
+}
+@container (min-width: 470px) {
+  #wear:has(small) .wearRow {
+    grid-template-columns: minmax(0, 30%) 1fr 42px 126px;
+  }
+  .wearRow small {
+    grid-column: 4;
+  }
+}
 .compareRow span {
   width: 118px;
 }

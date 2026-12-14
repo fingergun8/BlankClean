@@ -769,16 +769,14 @@ const markings = (() => {
         if (valid() === false || samePlan(fresh, edit.scene) === false || same(list, roomSnapshot()) === false)
           return toast(tr('Карта изменилась.'))
         const args = settingsRows(list, settings)
-        await invoke('deerma_tool', { unit: robot, op, args, stamp: fresh.stamp })
+        await engineering.request(op, 'deerma_tool', { unit: robot, op, args, stamp: fresh.stamp })
         if (session !== version || data.unit !== robot) return
-        engineering.ack(op, [], true)
         delete data.mapStamp
         quickPending = { epoch: session, unit: robot, floor: level, settings, summary, retries: 2 }
         toast(t('Сохраняю настройки комнаты…', 'Saving room settings…'))
         scheduleMap(1200)
       } catch (error) {
         if (session !== version || data.unit !== robot) return
-        engineering.ack(op, [], false)
         toast(localizedError(error))
       } finally {
         if (session === version) {
@@ -848,13 +846,14 @@ const markings = (() => {
       }
       const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: fresh.stamp })
       const valid = () => version === session && active() && data.unit === unit
-      const response = await call(roomMode() ? key : 'markings', args)
-      if (valid() === false) return
-      engineering.ack(action(key), [], true)
-      note.textContent = t('Жду ответа робота…', 'Waiting for the robot…')
-      const result = reshaping() && response?.timestamp
-        ? await profile().controls.roomResult(key, response.timestamp, call, valid)
-        : { message: tr('Команда принята. Проверьте состояние пылесоса.') }
+      const result = await engineering.track(action(key), async () => {
+        const response = await call(roomMode() ? key : 'markings', args)
+        if (valid() === false) return
+        note.textContent = t('Жду ответа робота…', 'Waiting for the robot…')
+        return reshaping() && response?.timestamp
+          ? profile().controls.roomResult(key, response.timestamp, call, valid)
+          : { message: tr('Команда принята. Проверьте состояние пылесоса.') }
+      })
       if (valid() === false) return
       if (result.rejected) {
         note.textContent = result.message
@@ -874,7 +873,6 @@ const markings = (() => {
       scheduleMap(1200)
     } catch (error) {
       if (version === session && active()) {
-        engineering.ack(action(key), [], false)
         note.textContent = localizedError(error)
       }
     } finally {

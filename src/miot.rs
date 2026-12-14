@@ -1042,6 +1042,10 @@ mod tests {
                     let details = robot.deerma_tool("details", &json!({})).unwrap();
                     assert_eq!(details["floors"][1]["name"], "Upper");
                     assert_eq!(details["parts"]["filter"], 83);
+                    assert_eq!(
+                        robot.deerma_tool("parts", &json!({})).unwrap(),
+                        details["parts"]
+                    );
                     assert_eq!(details["bit"]["active"], false);
                     assert_eq!(details["quiet"]["startHour"], 23);
                     assert_eq!(details["schedules"], json!([]));

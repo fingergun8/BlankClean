@@ -135,7 +135,7 @@ const deermaBit = (() => {
       clearTimeout(timer)
       generation++
       try {
-        const reply = await call(op, { ...args, confirmed: true })
+        const reply = await engineering.track(op, () => call(op, { ...args, confirmed: true }))
         if (valid() === false) return
         session = reply.session
         if (op === 'enterBitMode') report.textContent = ''

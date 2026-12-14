@@ -45,7 +45,8 @@ window.healthUI = (() => {
       .filter((v) => demo || !isAccount(data.provider) || v.pct != null || v.hours != null)
   }
   function paint(rows) {
-    const visible = readings()
+    const supplies = profile().controls?.supplyReadings?.()
+    const visible = supplies?.items ?? readings()
     const read = visible.filter((v) => v.pct != null)
     const avg = read.length ? Math.round(read.reduce((s, v) => s + v.pct, 0) / read.length) : null
     const low = visible.filter((v) => (v.pct != null && v.pct <= 10) || v.hours === 0)
@@ -83,7 +84,9 @@ window.healthUI = (() => {
           ? t('До замены ≈ ', 'Replacement in ≈ ') + left + t(' дн.', ' days')
           : read.length
             ? t('Ресурс расходников', 'Remaining life')
-            : t('Нет показаний ресурса', 'No supply readings')
+            : supplies?.pending
+              ? t('Читаю ресурс расходников…', 'Reading consumable life…')
+              : t('Нет показаний ресурса', 'No supply readings')
     headline.style.color = issue ? 'var(--red)' : low.length ? 'var(--warn)' : 'var(--ink)'
     const first = next || [...read].sort((a, b) => a.pct - b.pct)[0]
     $('#healthText p').textContent = issue
@@ -97,12 +100,14 @@ window.healthUI = (() => {
             ' · ' +
             (first.hours != null ? first.hours + tr(' ч') : first.pct + '%') +
             t(' до замены', ' left')
-          : visible.length
+          : visible.length || supplies?.pending
             ? t('Дождитесь следующего опроса.', 'Waiting for the next poll.')
-            : t(
-                'Эта модель не передаёт ресурс в BlankClean.',
-                'No supply counters for this model in BlankClean.',
-              )
+            : supplies
+              ? t('Робот не передал данные о расходниках.', 'No consumable readings received.')
+              : t(
+                  'Эта модель не передаёт ресурс в BlankClean.',
+                  'No supply counters for this model in BlankClean.',
+                )
     $('#healthText small').textContent = read.length
       ? t('Кольцо показывает средний остаток ресурса.', 'Ring shows average remaining life.') +
         (!issue && !low.length && left != null && left <= 3650

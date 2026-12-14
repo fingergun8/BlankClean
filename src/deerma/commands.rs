@@ -279,6 +279,11 @@ impl Robot {
         link.action(s, a, input)
     }
 
+    fn remaining_parts(&mut self) -> Result<Value> {
+        let rows = read(&mut self.link()?, &[(4, 5)])?;
+        Ok(remaining(&rows[0]))
+    }
+
     pub fn deerma_tool(&mut self, op: &str, args: &Value) -> Result<Value> {
         let profile = self.profile()?;
         if profile.layout != Layout::Deerma || self.remote {
@@ -286,6 +291,9 @@ impl Robot {
         }
         if matches!(op, "enterBitMode" | "quitBitMode" | "bitTest" | "bitState") {
             return self.deerma_bit(op, args);
+        }
+        if op == "parts" {
+            return self.remaining_parts();
         }
         if op == "details" {
             let mut link = self.link()?;
@@ -362,8 +370,7 @@ impl Robot {
                     .as_str()
                     .filter(|name| PARTS.contains(name))
                     .ok_or(UNAVAILABLE)?;
-                let rows = read(&mut self.link()?, &[(4, 5)])?;
-                if remaining(&rows[0])[part].is_number() == false {
+                if self.remaining_parts()?[part].as_u64().is_none() {
                     return Err(CHANGED.into());
                 }
                 (5, json!(part))

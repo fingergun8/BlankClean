@@ -250,12 +250,14 @@ function update() {
 
 const invoke = (name, args = {}) =>
   window.__TAURI__?.core?.invoke(name, args) ?? Promise.reject(tr('Откройте приложение BlankClean на Mac.'))
-const command = (op, value = 0, rooms = []) =>
-  invoke('device', {
+const command = (op, value = 0, rooms = []) => {
+  const key = op === 'start' && rooms.length ? 'rooms' : ['left', 'right', 'forward'].includes(op) ? 'drive' : op
+  return engineering.request(key, 'device', {
     op, value, rooms,
     ...(op === 'start' && rooms.length && roomsFromMap(profile()) ? { stamp: data.mapStamp } : {}),
     ...(data.unit ? { unit: data.unit } : {}),
   })
+}
 let toastTimer,
   authTimer,
   loadTimer,
@@ -669,10 +671,7 @@ async function run(op, val = 0, ids = []) {
   let ok = false
   try {
     if (demo) simulate(op, val, ids)
-    else {
-      await command(op, val, ids)
-      engineering.ack(op, ids, true)
-    }
+    else await command(op, val, ids)
     if (op === 'enter') {
       armed = true
       data.status = 8
@@ -701,7 +700,6 @@ async function run(op, val = 0, ids = []) {
     }
     ok = true
   } catch (err) {
-    if (!demo) engineering.ack(op, ids, false)
     toast(err, 6000)
     if (['left', 'right', 'forward'].includes(op) || (op === 'exit' && isHomeCloud(data.provider))) {
       armed = false
@@ -837,7 +835,7 @@ async function refreshMap(manual = false) {
   mapMessage(mapLabel('Загружаю карту из Xiaomi Home…'))
   let msg = ''
   try {
-    const { png, scene, rooms, floor, revision, saved } = await invoke('fetch_map', { unit: data.unit })
+    const { png, scene, rooms, floor, revision, saved } = await engineering.request('currentMap', 'fetch_map', { unit: data.unit })
     if (demo || version !== epoch) return
     if (Array.isArray(rooms)) {
       if (roomsFromMap(profile())) {
@@ -1192,6 +1190,8 @@ $('#recall').onclick = () => pair('saved', 0, '', false, fleet.preferred(false)?
 $('#forget').onclick = async () => {
   try {
     await invoke('forget', { slot: fleet.bots.get(data.unit)?.slot || null })
+    engineering.forget()
+    window.brain?.clearWear()
     fleet.offline(true)
     $('#forget').hidden = true
     setAuto(false)

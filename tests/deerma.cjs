@@ -66,11 +66,16 @@ const { pathToFileURL } = require('node:url')
           { id: 8, name: 'Right', neighbors: [7], category: 2, count: 2, mode: 1, wind: 0, water: 1, drag: 3, order: 2 },
         ]
         window.staleFrames = 0
+        window.partReads = 0
+        window.remainingParts = { rollBrush: 99, sideBrush: 99, filter: 99, dustbag: 96, engineSensor: 97, mopCleaningTrough: 98 }
         window.__TAURI__ = {
           event: { listen: async () => {} },
           core: {
             invoke: async (op, args = {}) => {
               if (op === 'discover') return []
+              if (op === 'diagnose') return { rows: [], durationMs: 20 }
+              if (op === 'device' && ['locate', 'stop'].includes(args.op) && window.locateError)
+                throw window.locateError
               if (op === 'pair' || (op === 'device' && args.op === 'poll')) return structuredClone(mock)
               if (op === 'fetch_map') {
                 if (window.staleFrames > 0) window.staleFrames--
@@ -140,12 +145,16 @@ const { pathToFileURL } = require('node:url')
               }
               if (op === 'deerma_tool' && args.op === 'roomResult') return window.roomError ?? 0
               if (op === 'deerma_tool' && args.op === 'serial') return window.mockSerial ?? null
+              if (op === 'deerma_tool' && args.op === 'parts') {
+                window.partReads++
+                return structuredClone(remainingParts)
+              }
               if (op === 'deerma_tool' && args.op === 'details')
                 return {
                   quiet: { startHour: 21, startMin: 0, endHour: 8, endMin: 0, notDust: true, notDry: false },
                   schedules: [],
                   zone: 180,
-                  parts: { sideBrush: 67 },
+                  parts: structuredClone(remainingParts),
                   floors: [
                     { id: 1, name: 'Main' },
                     { id: 2, name: ru ? 'Второй этаж' : 'Upper' },
@@ -181,6 +190,44 @@ const { pathToFileURL } = require('node:url')
       }
       await p.goto(pathToFileURL('ui/index.html').href)
       await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
+      const forecast = await p.evaluate(() => {
+        const now = new Date()
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000
+        window.wearKey = 'bc6.wear.' + modelId() + '.' + data.unit
+        localStorage.setItem(wearKey, JSON.stringify({
+          dustbag: [[today - 7, 100], [today - 4, 98]],
+          engineSensor: [[today - 14, 30], [today - 7, 20]],
+          mopCleaningTrough: [[today - 6, 100], [today - 3, 99]],
+          filter: [[today - 31, 100], [today - 1, 99]],
+          rollBrush: [[today - 10, 100], [today - 8, 99]],
+        }))
+        return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 168))
+          .toLocaleDateString(bcLocale, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+      })
+      await click('[data-page=insights]')
+      await click('[data-lens=summary]')
+      await p.waitForSelector('#wear [data-part=dustbag]')
+      assert.equal(await p.locator('#wear .wearRow').count(), 6)
+      assert.equal(await p.locator('#wear small').count(), 1)
+      assert.equal(await p.textContent('#wear [data-part=dustbag] small'), '≈ ' + forecast)
+      assert.deepEqual(await p.evaluate(() => {
+        const history = JSON.parse(localStorage.getItem(wearKey))
+        return [history.engineSensor.length, history.filter.length, history.dustbag.length]
+      }), [1, 2, 3])
+      await shot('wear')
+      await click('[data-lens=health]')
+      await p.waitForSelector('#items [data-part=dustbag]')
+      assert.equal(await p.textContent('#lifeDial strong'), '98%')
+      assert.deepEqual(await p.locator('#items strong').allTextContents(), ['96%', '97%', '98%', '99%', '99%', '99%'])
+      assert.equal(await p.locator('#items .ring svg:empty').count(), 0)
+      assert.match(await p.textContent('#healthText p'), /Мешок для пыли|Dust bag/)
+      await shot('health')
+      await p.evaluate(async () => {
+        await poll()
+        window.remainingParts = { sideBrush: 67, filter: 0 }
+      })
+      assert.equal(await p.evaluate(() => partReads), 1)
+      await click('[data-page=overview]')
       await click('#station')
       const readings = p.locator('#dockReadings dd')
       const ru = locale === 'ru-RU'
@@ -312,6 +359,15 @@ const { pathToFileURL } = require('node:url')
       await click('.roomLayers [name=settings]')
       await click('#visual')
       assert.deepEqual(await p.evaluate(() => sent), [])
+      await click('[data-page=insights]')
+      await click('[data-lens=health]')
+      assert.deepEqual(await p.locator('#items strong').allTextContents(), ['0%', '67%'])
+      assert.match(await p.textContent('#healthText p'), /Фильтр|Filter/)
+      assert.equal(await p.evaluate(() => partReads), 1)
+      await click('[data-lens=summary]')
+      assert.equal(await p.textContent('#wear .low strong'), '0%')
+      assert.match(await p.textContent('#wear .low small'), /Пора обслужить|Service due/)
+      assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem(wearKey)).filter.length), 2)
       await click('[data-page=map]')
       await click('#tilt')
       await click('#rotate')
@@ -673,12 +729,44 @@ const { pathToFileURL } = require('node:url')
       await p.waitForFunction(() => sent.length === 16 && busy === false && data.mapStamp != null)
       expected[1].times = 1
       assert.deepEqual(await p.evaluate(() => sent.at(-1).args), expected)
+      await p.evaluate(async () => {
+        await command('locate')
+        window.locateError = 'Команда отклонена, код -42.'
+        await command('locate').catch(() => {})
+        window.locateError = 'private-device-detail'
+        await command('stop').catch(() => {})
+      })
+      await p.reload()
+      await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
+      await click('button[data-page=engineering]')
+      await click('button[data-view=actions]')
+      await shot('commands')
+      const rows = p.locator('#eng-lines tr')
+      const rejected = rows.filter({ hasText: '-42' })
+      assert.equal(await rejected.locator('td').nth(3).textContent(), '2')
+      assert.match(await rejected.locator('td').nth(2).textContent(), /\d+:\d+:\d+/)
+      const maps = rows.filter({ hasText: ru ? 'Карта получена' : 'Map received' })
+      assert(Number(await maps.locator('td').nth(3).textContent()) >= 2)
+      assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('private-device-detail')), false)
+      await p.selectOption('#eng-group', { label: ru ? 'Без подтверждения' : 'Unconfirmed' })
+      assert.equal(await rejected.count(), 1)
+      assert.equal(await maps.count(), 0)
+      await click('button[data-view=events]')
+      assert.equal(await rows.filter({ hasText: /пересекать всю комнату|cross the whole room/ }).count(), 1)
+      assert.equal(await rows.filter({ hasText: /Обновить карту|Refresh map/ }).count(), 0)
+      await p.evaluate(() => {
+        data.unit = 'other-robot'
+        engineering.reset()
+      })
+      await click('button[data-view=actions]')
+      await p.selectOption('#eng-group', { label: ru ? 'С историей' : 'With history' })
+      assert.equal(await rows.count(), 0)
       assert.deepEqual(errors, [])
       await p.close()
       console.log(
         'PASS · X90',
         locale,
-        'dock, service, rotated obstacles, rooms, zone renewal, floor change and map editor',
+        'dock, service, wear forecasts, rotated obstacles, rooms, zone renewal, floor change, map editor and command history',
       )
     }
   } finally {

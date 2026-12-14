@@ -244,8 +244,19 @@ main.diagnostic > aside {
 #gridbox[data-view='events'] th:nth-child(3) {
   width: 47%;
 }
+#gridbox[data-view='actions'] th:nth-child(2) {
+  width: 27%;
+}
 #gridbox[data-view='actions'] th:nth-child(3) {
-  width: 22%;
+  width: 21%;
+}
+#gridbox[data-view='actions'] :is(th, td):nth-child(4) {
+  width: 14%;
+  text-align: center;
+}
+#gridbox[data-view='actions'] td.raw:last-child {
+  font: inherit;
+  color: var(--off);
 }
 #notfound {
   text-align: center;

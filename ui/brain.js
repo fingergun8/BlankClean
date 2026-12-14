@@ -31,6 +31,73 @@ window.brain = (() => {
     latestGeo,
     diag = []
   const key = () => 'bc4.runs.' + unit
+  const wearKey = () => data.unit && demo === false ? 'bc6.wear.' + modelId() + '.' + data.unit : null
+  function localDay(at) {
+    const date = new Date(at)
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / day
+  }
+  function wearHistory() {
+    try {
+      const storage = wearKey()
+      const history = storage && JSON.parse(localStorage.getItem(storage))
+      if (history == null || typeof history !== 'object' || Array.isArray(history)) return {}
+      const today = localDay(now())
+      for (const [part, readings] of Object.entries(history)) {
+        if (Array.isArray(readings) === false || readings.length > 31 || readings.some((row, i) =>
+          Array.isArray(row) === false || Number.isInteger(row[0]) === false || row[0] > today ||
+          Number.isInteger(row[1]) === false || row[1] < 0 || row[1] > 100 ||
+          (i > 0 && (row[0] <= readings[i - 1][0] || row[1] > readings[i - 1][1])))) {
+          delete history[part]
+          continue
+        }
+        history[part] = readings.filter(([date]) => date >= today - 30)
+        if (history[part].length === 0) delete history[part]
+      }
+      return history
+    } catch {}
+    return {}
+  }
+  function clearWear(part) {
+    const storage = wearKey()
+    if (storage == null) return
+    try {
+      if (part == null) localStorage.removeItem(storage)
+      else {
+        const history = wearHistory()
+        delete history[part]
+        localStorage.setItem(storage, JSON.stringify(history))
+      }
+    } catch {}
+  }
+  function recordWear(snapshot) {
+    const storage = wearKey()
+    if (storage == null || snapshot.unit !== data.unit || snapshot.items.length === 0) return
+    const history = wearHistory()
+    const today = localDay(snapshot.at)
+    let changed = false
+    for (const { k, pct } of snapshot.items) {
+      const readings = history[k] ?? []
+      const last = readings.at(-1)
+      if (last?.[0] === today && last[1] === pct) continue
+      // Рост остатка начинает новый цикл обслуживания только для этой детали.
+      history[k] = last && pct > last[1] ? [] : readings.filter(([date]) => date < today)
+      history[k].push([today, pct])
+      changed = true
+    }
+    if (changed) {
+      try { localStorage.setItem(storage, JSON.stringify(history)) } catch {}
+    }
+  }
+  function replacementDate(readings, pct) {
+    if (readings == null || readings.length < 3 || pct === 0) return null
+    const first = readings[0], last = readings.at(-1)
+    const span = last[0] - first[0], used = first[1] - pct
+    if (last[1] !== pct || span < 7 || span > 30 || used < 2) return null
+    const due = last[0] + Math.ceil(pct * span / used)
+    return new Date(due * day).toLocaleDateString(bcLocale, {
+      timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
+    })
+  }
   const demoRows = () =>
     Array.from({ length: 12 }, (_, i) => ({
       id: now() - day * (i + 1),
@@ -116,6 +183,7 @@ window.brain = (() => {
     // The robot keeps cumulative counters through gaps in our battery samples.
     // Only uninterrupted runs qualify for consumption estimates.
     active.completed = complete && active.job !== 10
+    if (active.completed && demo === false) profile().controls?.supplyReadings?.({ refresh: true })
     active.whole =
       active.completed && active.fromStart && !active.interrupted && active.time > 60 && active.area > 15
     const scene = latestGeo
@@ -342,6 +410,36 @@ window.brain = (() => {
     }
     svg.onmouseleave = () => (hint.textContent = num(low) + ' – ' + num(high))
   }
+  function supplySummary(wear, supplies) {
+    if (supplies.items.length === 0) {
+      line(wear, 'p', supplies.pending
+        ? phrase('Читаю ресурс расходников…', 'Reading consumable life…')
+        : phrase('Робот не передал данные о расходниках.', 'No consumable readings received.'), 'note')
+      return
+    }
+    const history = wearHistory()
+    let learning = false, estimated = false
+    for (const { k, n, pct } of supplies.items) {
+      const row = line(wear, 'div', '', 'partTime wearRow')
+      row.dataset.part = k
+      row.classList.toggle('low', pct <= 10)
+      line(row, 'span', n)
+      const bar = line(row, 'div', '', 'paceBar')
+      line(bar, 'b', '').style.width = pct + '%'
+      line(row, 'strong', pct + '%')
+      const due = replacementDate(history[k], pct)
+      if (pct <= 10) line(row, 'small', phrase('Пора обслужить', 'Service due'))
+      else if (due) {
+        line(row, 'small', '≈ ' + due)
+        estimated = true
+      } else learning = true
+    }
+    if (learning) line(wear, 'p', phrase(
+      'Для прогноза нужны замеры в три разных дня, минимум неделя наблюдений и снижение ресурса хотя бы на 2 п. п.',
+      'Estimates need readings on three days spanning at least a week and a drop of two percentage points.',
+    ), 'note')
+    else if (estimated) line(wear, 'p', phrase('Оценка по износу за последние 30 дней.', 'Estimated from wear over the last 30 days.'), 'note')
+  }
   function summary() {
     const past = ledger.filter((r) => r.whole),
       rate = (r) => (r.time ? (36 * r.area) / r.time : null),
@@ -469,6 +567,8 @@ window.brain = (() => {
     })
     const wear = $('#wear')
     wear.replaceChildren()
+    const supplies = profile().controls?.supplyReadings?.()
+    if (supplies) return supplySummary(wear, supplies)
     const daily = healthUI.dailyHours(past)
     for (const [k, name] of [
       ['brush', tr('Основная щётка')],
@@ -569,7 +669,7 @@ window.brain = (() => {
   function history() {
     const list = $('#runs')
     list.replaceChildren()
-    $('#clearHistory').disabled = demo || !ledger.length
+    $('#clearHistory').disabled = demo || (ledger.length === 0 && Object.keys(wearHistory()).length === 0)
     if (!ledger.length) line(list, 'p', tr('Нет записанных уборок. Записи появятся после завершения сеанса.'))
     for (const r of ledger) {
       const row = line(list, 'div', '', 'runRow')
@@ -650,6 +750,12 @@ window.brain = (() => {
       )
     }
   }
+  function refreshHealth(snapshot) {
+    recordWear(snapshot)
+    if (lens !== 'health' && lens !== 'summary') return
+    drawKey = ''
+    update()
+  }
   function update() {
     reset()
     if (current !== 'insights') return
@@ -690,13 +796,14 @@ window.brain = (() => {
       !(await window.confirmAction(
         tr('Очистить историю?'),
         tr(
-          'Сводки и маршруты этого устройства будут удалены. Отдельно сохранённый план останется на Mac. Это действие необратимо.',
+          'Сводки, маршруты и история износа этого устройства будут удалены. Отдельно сохранённый план останется на Mac. Это действие необратимо.',
         ),
       ))
     )
       return
     for (const row of ledger) if (row.route) await storeMap(unit + '.' + row.id, 'delete')
     ledger = []
+    clearWear()
     offline.clearHistory()
     save()
     drawKey = ''
@@ -734,5 +841,5 @@ window.brain = (() => {
         read: () => storeMap(scope + '.' + row.id, 'get'),
       }))
   }
-  return { sample, update, track, diagnose, storeMap, lastPlan, routes, importRoborock }
+  return { sample, update, refreshHealth, clearWear, track, diagnose, storeMap, lastPlan, routes, importRoborock }
 })()

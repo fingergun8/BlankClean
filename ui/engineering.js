@@ -133,7 +133,7 @@ const engineering = (() => {
       view === 'props'
         ? [tr('Все параметры'), ...new Set(fields.map((f) => f[2])), tr('Без данных'), tr('Изменились')]
         : view === 'actions'
-          ? [tr('Все команды'), tr('В приложении'), tr('По спецификации'), tr('Ответ получен')]
+          ? [tr('Все команды'), tr('С историей'), tr('Ответ получен'), tr('Без подтверждения'), tr('В приложении'), tr('По спецификации')]
           : [tr('Все события'), tr('Опрос'), tr('Изменение'), tr('Команда'), tr('Связь')]
     filter.replaceChildren(...choices.map((c) => textNode('option', c)))
     search.placeholder = view === 'events' ? tr('Поиск по событиям') : tr('Поиск по названию или адресу')
@@ -154,8 +154,9 @@ const engineering = (() => {
           ? [
               profile().kind === 'miio' ? tr('Метод') : 'SIID.AIID',
               tr('Команда'),
-              tr('Источник'),
-              tr('В этом сеансе'),
+              tr('Последний вызов'),
+              tr('Вызовов'),
+              tr('Результат'),
             ]
           : [tr('Время'), tr('Событие'), tr('Описание')]
     const head = document.createElement('tr')
@@ -168,6 +169,7 @@ const engineering = (() => {
       if (changed) tr.classList.add('diff')
       parts.forEach((v, i) => tr.append(textNode('td', v, classes[i] || '')))
       fragment.append(tr)
+      return tr
     }
     if (view === 'props')
       for (const field of fields) {
@@ -193,31 +195,40 @@ const engineering = (() => {
           key + ' ' + group,
         )
       }
-    if (view === 'actions')
-      for (const [id, name, key, tab] of actions) {
-        const ack = key && acks[key]
+    if (view === 'actions') {
+      const sorted = [...actions].sort((a, b) =>
+        (history.latest[b[2]]?.at ?? '').localeCompare(history.latest[a[2]]?.at ?? ''))
+      for (const [id, name, key, tab] of sorted) {
+        const ack = history.latest[key]
         if (
-          (active === tr('В приложении') && !key) ||
-          (active === tr('По спецификации') && key) ||
-          (active === tr('Ответ получен') && !ack?.ok)
+          (active === tr('В приложении') && key == null) ||
+          (active === tr('По спецификации') && key != null) ||
+          (active === tr('С историей') && ack == null) ||
+          (active === tr('Без подтверждения') && ack?.ok !== false) ||
+          (active === tr('Ответ получен') && ack?.ok !== true)
+        ) continue
+        const status = key == null ? tr('Не проверялась')
+          : ack == null ? tr('Нет данных об отправке')
+          : ack.ok === false ? tr('Не подтверждена')
+          : key === 'currentMap' ? tr('Карта получена') : tr('Принята')
+        const source = tab || tr('Спецификация')
+        const error = ack?.ok === false ? localizedError(safeError(ack.error)) : ''
+        const row = line(
+          [id, name, ack ? dateTime(ack.at) : '—', ack?.count ?? '—', status],
+          ['', '', 'raw', 'raw', ack ? (ack.ok ? 'response' : 'alert') : 'raw'],
+          false, source + ' ' + error,
         )
-          continue
-        const status = !key
-          ? tr('Не проверялась')
-          : ack
-            ? ack.ok
-              ? tr('Принята')
-              : tr('Не подтверждена')
-            : tr('Не отправлялась')
-        line(
-          [id, name, tab || tr('Спецификация'), status],
-          ['', '', '', ack ? (ack.ok ? 'response' : 'alert') : 'raw'],
-        )
+        if (row) {
+          row.cells[1].append(textNode('span', source, 'sub'))
+          row.cells[3].dataset.label = tr('Вызовов')
+          if (error) row.cells[4].append(textNode('span', error, 'sub'))
+        }
       }
+    }
     if (view === 'events')
-      for (const item of events) {
+      for (const item of active === tr('Команда') ? history.recent.map(commandEvent) : journal()) {
         if (active && active !== item.event) continue
-        line([clock(item.at), item.event, item.message], ['', 'response', ''])
+        line([dateTime(item.at), item.event, item.message], ['', 'response', ''])
       }
     table.replaceChildren(fragment)
     $('#notfound').hidden = !!table.childElementCount
@@ -269,7 +280,7 @@ const engineering = (() => {
         return b
       }),
     )
-    const counts = { props: total, actions: actions.length, events: events.length }
+    const counts = { props: total, actions: actions.length, events: journal().length }
     $$('.tabs button[data-view]').forEach((b) => {
       b.classList.toggle('selected', view === b.dataset.view)
       b.querySelector('span').textContent = counts[b.dataset.view]
@@ -277,11 +288,11 @@ const engineering = (() => {
     let info = ''
     if (view === 'actions')
       info = tr(
-        'Список справочный. «Принята» означает ответ робота на вашу команду в этом сеансе. Опрос не выполняет команды.',
+        'Вызовы с этого устройства. «Принята» означает подтверждение команды, а не завершение работы. Для карты учитываются и фоновые запросы.',
       )
     if (view === 'events')
       info = tr(
-        'Последние 120 событий этого сеанса. Подсветка в параметрах показывает изменения между двумя замерами.',
+        'Фильтр «Команда» показывает последние 120 вызовов для этого робота. Опросы и изменения показаны за текущий сеанс.',
       )
     if (
       modelId() === baseModel &&
@@ -289,6 +300,7 @@ const engineering = (() => {
       live?.rows.find((r) => r.id === '2.66')?.value?.includes(100027)
     )
       info = tr('¹ Служебный код 100027 относится к баку станции. У штатной базы S40 Pro такого бака нет.')
+    if (view !== 'props' && demo === false && (storageFailed || historyKey === '')) info += ' ' + tr('История доступна только до отключения робота.')
     $('#eng-notice').hidden = !info
     $('#eng-notice').textContent = info
     paintRows()
@@ -376,7 +388,8 @@ const engineering = (() => {
         if (Array.isArray(id) && fields.some((f) => f[3] === key) === false)
           fields.push([id.join('.'), title, p.name, key, p.bools.includes(key) ? 'bool' : ''])
       }
-      const names = { ...dockCommands(p), ...p.controls?.jobs, ...p.controls?.labels, ...p.controls?.tools }
+      const dock = dockCommands(p)
+      const names = { ...dock, ...p.controls?.jobs, ...p.controls?.labels, ...p.controls?.tools }
       actions = Object.entries(p.actions).map(([key, id]) => {
         if (key === 'currentMap') return [id.join('.'), tr('Обновить карту'), key, tr('Карта')]
         const item = catalog.actions.find((a) => a[2] === key)
@@ -384,10 +397,14 @@ const engineering = (() => {
           Array.isArray(id) ? id.join('.') : id,
           item?.[1] || names[key] || key,
           key,
-          item?.[3] || tr('Станция'),
+          item?.[3] || (dock?.[key] ? tr('Станция') : p.controls?.jobs?.[key] ? tr('Задания') : tr('Расширенное управление')),
         ]
       })
     }
+    historyKey = demo || Boolean(data.unit) === false ? '' : 'bc6.commands.' + modelId() + '.' + data.unit
+    history = emptyHistory()
+    storageFailed = false
+    loadHistory()
     ++generation
     pending = false
     snapshot = null
@@ -400,15 +417,121 @@ const engineering = (() => {
     $('#reportText').value = ''
     mode('props')
   }
-  function ack(op, ids, ok) {
-    const key =
-      op === 'start' && ids.length ? 'rooms' : ['left', 'right', 'forward'].includes(op) ? 'drive' : op
-    const a = actions.find((a) => a[2] === key)
-    if (a) acks[key] = { at: now(), ok }
-    const name =
-      a?.[1] ||
-      { fan: tr('Мощность'), water: tr('Подача воды'), times: tr('Проходы'), mode: tr('Режим уборки') }[key]
-    if (name) log(tr('Команда'), name + ' · ' + (ok ? tr('принята') : tr('нет подтверждения')))
+  const settingNames = { fan: tr('Мощность'), water: tr('Подача воды'), times: tr('Проходы'), mode: tr('Режим уборки') }
+  const actionName = key => actions.find(row => row[2] === key)?.[1] || (Object.hasOwn(settingNames, key) ? settingNames[key] : null)
+  function dateTime(at) {
+    const date = new Date(at)
+    const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+    return date.toLocaleDateString(bcLocale, { day: 'numeric', month: 'short', year }) + ' · ' + clock(at)
+  }
+  const emptyHistory = () => ({ latest: {}, recent: [] })
+  let historyKey = '', history = emptyHistory(), storageFailed = false
+
+  // В журнал попадают только известные сообщения и числовые коды, без аргументов и сырых ответов.
+  function safeError(error) {
+    const message = String(error)
+    if (Object.hasOwn(english, message) || ['dock.wait', 'remote.unconfirmed'].includes(message) ||
+      /^Ошибка miIO -?\d{1,10}\. Проверьте состояние робота\.$/.test(message) ||
+      /^Команда отклонена, код -?\d{1,10}\.$/.test(message)) return message
+    return 'Не удалось получить подтверждение. Проверьте связь и состояние робота.'
+  }
+  function loadHistory() {
+    if (historyKey === '' || storageFailed) return
+    try {
+      const stored = JSON.parse(localStorage.getItem(historyKey) || 'null')
+      const valid = entry => entry && typeof entry.key === 'string' && typeof entry.ok === 'boolean' &&
+        typeof entry.at === 'string' && Number.isFinite(Date.parse(entry.at)) && actionName(entry.key) &&
+        Number.isSafeInteger(entry.count) && entry.count > 0
+      history = emptyHistory()
+      for (const entry of Object.values(stored?.latest ?? {})) {
+        if (valid(entry)) history.latest[entry.key] = entry
+      }
+      if (Array.isArray(stored?.recent)) history.recent = stored.recent.filter(valid).slice(0, 120)
+    } catch {
+      storageFailed = true
+    }
+  }
+  function commandEvent(entry) {
+    const status = entry.ok ? tr('принята') : localizedError(safeError(entry.error))
+    return { at: entry.at, event: tr('Команда'), message: actionName(entry.key) + ' · ' + status }
+  }
+  function journal() {
+    return events.filter(item => item.event !== tr('Команда')).concat(history.recent.map(commandEvent))
+      .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 120)
+  }
+  function refreshHistory() {
+    if (current === 'engineering' && view !== 'props') render()
+  }
+  window.addEventListener('storage', event => {
+    if (historyKey && (event.key === historyKey || event.key === null)) {
+      loadHistory()
+      refreshHistory()
+    }
+  })
+  function forget() {
+    if (historyKey) {
+      try { localStorage.removeItem(historyKey) } catch {}
+    }
+    historyKey = ''
+    history = emptyHistory()
+    acks = {}
+    events = events.filter(item => item.event !== tr('Команда'))
+    refreshHistory()
+  }
+  async function record(key, at, ok, error, session) {
+    const save = () => {
+      if (session !== generation) return
+      loadHistory()
+      const previous = history.latest[key]
+      const entry = { key, at, ok, count: (previous?.count ?? 0) + 1 }
+      if (ok === false) entry.error = safeError(error)
+      history.latest[key] = previous && previous.at > at ? { ...previous, count: entry.count } : entry
+      acks[key] = { at, ok }
+      // Фоновое обновление карты не должно вытеснять действия пользователя каждые пять секунд.
+      if (key !== 'currentMap') {
+        history.recent.unshift(entry)
+        history.recent.length = Math.min(history.recent.length, 120)
+        events.unshift(commandEvent(entry))
+        events.length = Math.min(events.length, 120)
+      }
+      if (historyKey && storageFailed === false) {
+        try { localStorage.setItem(historyKey, JSON.stringify(history)) } catch { storageFailed = true }
+      }
+      refreshHistory()
+    }
+    if (historyKey && navigator.locks) {
+      let started = false
+      try {
+        await navigator.locks.request(historyKey, () => {
+          started = true
+          save()
+        })
+        return
+      } catch {
+        if (started) return
+      }
+    }
+    save()
+  }
+  function request(key, name, args) {
+    return track(key, () => invoke(name, args))
+  }
+  async function track(key, send) {
+    if (demo || key == null || actionName(key) == null) return send()
+    const session = generation, at = now()
+    let ok = false, failure
+    try {
+      const reply = await send()
+      failure = reply?.commandError
+      ok = failure == null
+      return reply
+    } catch (error) {
+      failure = error
+      throw error
+    } finally {
+      // Ошибка журнала не должна менять результат команды или вызывать её повтор.
+      await record(key, at, ok, failure, session).catch(() => { storageFailed = true })
+    }
   }
   function connection(back) {
     log(tr('Связь'), back ? tr('Связь восстановлена') : tr('Робот недоступен'))
@@ -458,7 +581,9 @@ const engineering = (() => {
   return {
     show,
     reset,
-    ack,
+    request,
+    track,
+    forget,
     connection,
     get reading() {
       return pending

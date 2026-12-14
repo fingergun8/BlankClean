@@ -66,24 +66,25 @@
   }
 
   async function result(op, timestamp, call, valid) {
-    const unknown = t('Команда отправлена. Результат не подтверждён, проверьте карту.', 'Command sent. Result unconfirmed, check the map.')
+    const unknown = 'Команда отправлена. Результат не подтверждён, проверьте карту.'
+    const failure = (reason = unknown, rejected = false) => ({ message: tr(reason), commandError: reason, rejected })
     for (const delay of [500, 1000, 1800]) {
       await new Promise(resolve => setTimeout(resolve, delay))
-      if (valid() === false) return { message: unknown }
+      if (valid() === false) return failure()
       const code = await call('roomResult', { op, timestamp }).catch(() => null)
       if (code == null) continue
-      if (code === 0) return { message: t('Робот подтвердил изменение комнат.', 'Room edit confirmed by the robot.') }
-      if (op === 'mergeRooms') return { message: code === 5
-        ? t('Время объединения истекло. Проверьте карту.', 'Merge timed out. Check the map.') : unknown }
+      if (code === 0) return { message: tr('Робот подтвердил изменение комнат.') }
+      if (op === 'mergeRooms') return failure(code === 5
+        ? 'Время объединения истекло. Проверьте карту.' : unknown)
       const error = {
-        1: t('Достигнут лимит комнат.', 'Room limit reached.'),
-        2: t('После разделения комнаты будут слишком малы.', 'The resulting rooms would be too small.'),
-        3: t('Линия должна пересекать всю комнату.', 'The line must cross the whole room.'),
-        4: t('Выберите другую линию разделения.', 'Choose another dividing line.'),
+        1: 'Достигнут лимит комнат.',
+        2: 'После разделения комнаты будут слишком малы.',
+        3: 'Линия должна пересекать всю комнату.',
+        4: 'Выберите другую линию разделения.',
       }[code]
-      return { message: error || unknown, rejected: error != null }
+      return failure(error, error != null)
     }
-    return { message: unknown }
+    return failure()
   }
 
   function categories(node, initial, element) {

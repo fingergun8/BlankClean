@@ -1325,9 +1325,8 @@ const atlas = (() => {
         simulate('start', 0, boxes)
         demoBox = boxes[0]
       } else {
-        await invoke('clean_zone', { stamp, area, unit: data.unit, ...(additional.length ? { additional } : {}) })
+        await engineering.request('zone', 'clean_zone', { stamp, area, unit: data.unit, ...(additional.length ? { additional } : {}) })
         accepted = true
-        engineering.ack('zone', [], true)
       }
       setMode('live')
       some = false
@@ -1335,7 +1334,6 @@ const atlas = (() => {
       mapView()
       toast(demo ? tr('Демо · Уборка зоны') : tr('Команда принята. Проверьте движение робота.'))
     } catch (err) {
-      engineering.ack('zone', [], false)
       toast(err)
     } finally {
       busy = false

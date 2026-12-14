@@ -54,7 +54,8 @@ const deermaCloud = (() => {
       status.textContent = t('Загрузка из Xiaomi Home…', 'Loading from Xiaomi Home…')
       preview.replaceChildren()
       try {
-        const response = await invoke('deerma_cloud', { unit, op, key })
+        const action = { floors: 'getMapList', floor: 'getMapData' }[op]
+        const response = await engineering.request(action, 'deerma_cloud', { unit, op, key })
         if (valid() === false || window.privacyUI?.blocked || (['history', 'record', 'floors', 'floor'].includes(op) && data.cloud !== true)) return
         status.textContent = ''
         show(response)

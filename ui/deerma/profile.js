@@ -66,6 +66,16 @@
     ]],
   ]
   const labels = {
+    getMapList: t('Загрузить список этажей', 'Load floor list'),
+    getMapData: t('Загрузить карту этажа', 'Load floor map'),
+    setWalls: t('Сохранить виртуальные стены', 'Save virtual walls'),
+    setDry: t('Сохранить зоны без влажной уборки', 'Save no-mop zones'),
+    setRestricted: t('Сохранить запретные зоны', 'Save no-go zones'),
+    setThresholds: t('Сохранить пороги', 'Save thresholds'),
+    setCarpets: t('Сохранить ковры', 'Save carpets'),
+    bitTest: t('Проверить узел', 'Test component'),
+    enterBitMode: t('Войти в BIT', 'Enter BIT'),
+    quitBitMode: t('Выйти из BIT', 'Exit BIT'),
     ...Object.fromEntries(groups.flatMap(([, rows]) => rows.map(([key, title]) => [key, title]))),
     cleanTank: t('Бак чистой воды', 'Clean water tank'),
     drainTank: t('Бак грязной воды', 'Wastewater tank'),
@@ -185,6 +195,35 @@
     mop: tr('Салфетки'), dustbag: labels.dustBag, mopCleaningTrough: labels.washTray,
     filterScreen: t('Сетка фильтра', 'Filter screen'), engineSensor: t('Датчики', 'Sensors'),
     baseStationOutlet: t('Выход станции', 'Dock outlet'),
+  }
+  const supplyIcons = {
+    sideBrush: 'fan', rollBrush: 'brush-cleaning', filter: 'wind', mop: 'droplets', dustbag: 'trash-2',
+    mopCleaningTrough: 'waves', filterScreen: 'list-filter', engineSensor: 'radar', baseStationOutlet: 'house',
+  }
+  let supplySnapshot
+  function updateSupplies(parts) {
+    const items = Object.entries(parts ?? {})
+      .filter(([key, pct]) => Object.hasOwn(supplies, key) && Number.isInteger(pct) && pct >= 0 && pct <= 100)
+      .sort((a, b) => a[1] - b[1])
+      .map(([k, pct]) => ({ k, pct, g: supplyIcons[k], n: supplies[k] }))
+    supplySnapshot = { unit: data.unit, version, items, at: Date.now() }
+    window.brain?.refreshHealth(supplySnapshot)
+  }
+  function supplyReadings({ refresh = false } = {}) {
+    const unit = data.unit
+    if (supplySnapshot?.unit !== unit || supplySnapshot?.version !== version)
+      supplySnapshot = { unit, version, items: [], at: 0 }
+    const snapshot = supplySnapshot
+    const interval = snapshot.items.length ? 60000 : 8000
+    if (demo || online === false || snapshot.pending || (refresh === false && Date.now() - snapshot.at < interval)) return snapshot
+    snapshot.pending = true
+    const valid = () => supplySnapshot === snapshot && snapshot.version === version && unit === data.unit
+    invoke('deerma_tool', { unit, op: 'parts', args: {} }).then(parts => {
+      if (valid()) updateSupplies(parts)
+    }).catch(() => {
+      if (valid()) updateSupplies({})
+    })
+    return snapshot
   }
   function element(tag, text = '') {
     const node = document.createElement(tag)
@@ -600,14 +639,17 @@
             return
           }
         }
-        const response = await call(op, args)
-        engineering.ack(op, [], true)
+        const result = await engineering.track(op, async () => {
+          const response = await call(op, args)
+          if (response?.timestamp && valid()) return deermaRooms.result(op, response.timestamp, call, valid)
+        })
         if (version !== epoch || data.unit !== unit) return
-        const status = response?.timestamp
-          ? (await deermaRooms.result(op, response.timestamp, call, valid)).message
-          : tr('Команда принята. Проверьте состояние пылесоса.')
-        if (version !== epoch || data.unit !== unit) return
-        msg.textContent = status
+        msg.textContent = result?.message ?? tr('Команда принята. Проверьте состояние пылесоса.')
+        if (result?.rejected) return
+        if (op === 'resetPart') {
+          supplySnapshot = null
+          window.brain?.clearWear(args)
+        }
         if (op === 'downloadVoice') return valid()
         if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
@@ -630,7 +672,6 @@
           }, 1000)
         }
       } catch (error) {
-        engineering.ack(op, [], false)
         if (valid()) msg.textContent = localizedError(error)
       } finally {
         busy = false
@@ -641,6 +682,7 @@
     try {
       const result = await call('details', {})
       if (!valid()) return
+      updateSupplies(result.parts)
       const { section, go, start } = serviceUI.browser(root, { element, button })
       const box = section(root, t('Состояние', 'Status'), 'status', 'activity')
       serviceUI.overview(box, { element, tasks })
@@ -663,7 +705,7 @@
     roomEditor: deermaRooms.editor, roomResult: deermaRooms.result,
     roomFields: { identity: roomIdentity, preferences, options: roomOptions, read: roomPreferences, recommended: deermaRooms.recommended },
     layers: deermaLayers, quickScenes: true,
-    reading: deermaService.reading,
+    reading: deermaService.reading, supplyReadings,
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { ...tankStates, job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
     dock: { commands: station, tasks, stop, readings, show: showDock, can: canDock, monitor: 'checkWater' },

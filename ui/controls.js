@@ -147,15 +147,7 @@ window.confirmAction = (title, text) =>
     })
     try {
       for (const [key, v] of entries) {
-        if (!demo) {
-          try {
-            await command(key, v)
-            engineering.ack(key, [], true)
-          } catch (err) {
-            engineering.ack(key, [], false)
-            throw err
-          }
-        }
+        if (!demo) await command(key, v)
         data[key] = typeof data[key] === 'boolean' ? Boolean(v) : v
         done++
       }
@@ -261,10 +253,8 @@ window.confirmAction = (title, text) =>
       busy = true
       update()
       await command(op, 0, ids)
-      engineering.ack(op, ids, true)
       toast(tr('Команда принята. Проверьте состояние пылесоса.'))
     } catch (e) {
-      engineering.ack(op, ids, false)
       toast(e)
     } finally {
       busy = false

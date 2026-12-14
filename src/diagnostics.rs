@@ -73,10 +73,10 @@ fn version(v: &Value) -> Option<&str> {
     })
 }
 pub(super) fn metadata(info: &Value) -> Value {
-    let rssi = info["ap"]["rssi"]
-        .as_i64()
-        .or_else(|| info["rssi"].as_i64())
-        .filter(|v| (-127..=-1).contains(v));
+    let rssi = [&info["ap"]["rssi"], &info["rssi"]]
+        .into_iter()
+        .filter_map(|reading| super::inner(reading).as_i64())
+        .find(|dbm| (-127..=-1).contains(dbm));
     json!({"model":info["model"],"firmware":version(&info["fw_ver"]),"hardware":version(&info["hw_ver"]),"rssi":rssi})
 }
 
@@ -91,6 +91,30 @@ mod tests {
         assert_eq!(a.len(), 44);
         assert!(!a.contains(&(10, 1)));
         assert!(!a.contains(&(2, 16)));
+    }
+    #[test]
+    fn rssi_accepts_integer_strings_and_skips_invalid_readings() {
+        let info = metadata(&json!({"ap":{"rssi":"-60","ssid":"PRIVATE"}}));
+        assert_eq!(info["rssi"], -60);
+        assert!(!info.to_string().contains("PRIVATE"));
+        assert_eq!(
+            metadata(&json!({"ap":{"rssi":"-60"},"rssi":-70}))["rssi"],
+            -60
+        );
+        assert_eq!(
+            metadata(&json!({"ap":{"rssi":0},"rssi":"-127"}))["rssi"],
+            -127
+        );
+        assert_eq!(metadata(&json!({"rssi":-1}))["rssi"], -1);
+        for invalid in [
+            json!("-128"),
+            json!("0"),
+            json!(1),
+            json!("-60 dBm"),
+            json!(null),
+        ] {
+            assert!(metadata(&json!({"ap":{"rssi":invalid}}))["rssi"].is_null());
+        }
     }
     #[test]
     fn read_errors_and_redaction() {
